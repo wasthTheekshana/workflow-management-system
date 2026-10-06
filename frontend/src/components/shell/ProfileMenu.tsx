@@ -41,7 +41,7 @@ export function ProfileMenu() {
           <Link role="menuitem" to="/profile" onClick={() => setOpen(false)} className="flex min-h-11 items-center px-4 hover:bg-canvas sm:min-h-9">
             Profile
           </Link>
-          <button role="menuitem" onClick={logout} className="flex min-h-11 w-full items-center px-4 text-left hover:bg-canvas sm:min-h-9">
+          <button type="button" role="menuitem" onClick={logout} className="flex min-h-11 w-full items-center px-4 text-left hover:bg-canvas sm:min-h-9">
             Sign out
           </button>
         </div>

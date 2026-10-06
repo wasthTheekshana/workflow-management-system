@@ -8,6 +8,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
   return (
     <header className="sticky top-0 z-20 flex h-14 items-center gap-3 border-b border-rule bg-surface px-4 lg:px-8">
       <button
+        type="button"
         onClick={onMenu}
         aria-label="Open navigation"
         className="-ml-2 flex h-11 w-11 items-center justify-center rounded-control hover:bg-canvas lg:hidden"

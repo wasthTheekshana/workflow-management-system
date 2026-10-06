@@ -59,10 +59,10 @@ export function ConfirmSheet({ open, title, message, confirmLabel, destructive, 
       onClose={onCancel}
       footer={
         <>
-          <Button variant="secondary" onClick={onCancel}>
+          <Button type="button" variant="secondary" onClick={onCancel}>
             Keep as is
           </Button>
-          <Button variant={destructive ? 'danger' : 'primary'} loading={loading} onClick={onConfirm}>
+          <Button type="button" variant={destructive ? 'danger' : 'primary'} loading={loading} onClick={onConfirm}>
             {confirmLabel}
           </Button>
         </>

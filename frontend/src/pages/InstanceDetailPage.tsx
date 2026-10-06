@@ -390,14 +390,82 @@ export function InstanceDetailPage() {
             </div>
 
             {isMine && (
-              <Panel className="mb-4">
+              <Panel>
                 <Field label="Comment (optional)">
                   <Input type="text" value={comment} onChange={(e) => setComment(e.target.value)} />
                 </Field>
                 <p className="-mt-2 text-xs text-muted">Included with your approve, send back or reject decision.</p>
               </Panel>
             )}
+          </div>
 
+          {hasDecisionButtons && (
+          <DecisionBar>
+            {showForward && (
+              <Button type="button" onClick={() => forwardMutation.mutate()} disabled={forwardMutation.isPending}>
+                {isConsensusStage ? 'Approve Stage' : 'Forward'}
+              </Button>
+            )}
+            {canClaim && (
+              <Button type="button" onClick={() => claimMutation.mutate()} disabled={claimMutation.isPending}>
+                Claim
+              </Button>
+            )}
+            {canResubmit && (
+              <Button type="button" onClick={() => resubmitMutation.mutate()} disabled={resubmitMutation.isPending}>
+                Resubmit
+              </Button>
+            )}
+            {showSendBack && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setTargetStageOrder(instance.current_stage_order - 1);
+                  setSendBackComment(comment);
+                  setIsSendBackModalOpen(true);
+                }}
+                disabled={sendBackMutation.isPending}
+              >
+                Send Back
+              </Button>
+            )}
+            {canUnclaim && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => unclaimMutation.mutate()}
+                disabled={unclaimMutation.isPending}
+              >
+                Release / Unclaim
+              </Button>
+            )}
+            {showReject && (
+              <Button
+                type="button"
+                variant="danger"
+                onClick={() => setConfirmReject(true)}
+                disabled={rejectMutation.isPending}
+              >
+                Reject
+              </Button>
+            )}
+            {canCancel && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setCancelReason('');
+                  setIsCancelModalOpen(true);
+                }}
+              >
+                Cancel Workflow
+              </Button>
+            )}
+          </DecisionBar>
+          )}
+
+          <div className={`min-w-0 ${show('document')}`}>
             <div className="min-h-[70vh] min-w-0">
               <DocumentPanel
                 format={detail.contentFormat}
@@ -667,74 +735,6 @@ export function InstanceDetailPage() {
           </div>
         </div>
       </div>
-
-      {hasDecisionButtons && (
-        <div className="mt-5">
-          <DecisionBar>
-            {showForward && (
-              <Button type="button" onClick={() => forwardMutation.mutate()} disabled={forwardMutation.isPending}>
-                {isConsensusStage ? 'Approve Stage' : 'Forward'}
-              </Button>
-            )}
-            {canClaim && (
-              <Button type="button" onClick={() => claimMutation.mutate()} disabled={claimMutation.isPending}>
-                Claim
-              </Button>
-            )}
-            {canResubmit && (
-              <Button type="button" onClick={() => resubmitMutation.mutate()} disabled={resubmitMutation.isPending}>
-                Resubmit
-              </Button>
-            )}
-            {showSendBack && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => {
-                  setTargetStageOrder(instance.current_stage_order - 1);
-                  setSendBackComment(comment);
-                  setIsSendBackModalOpen(true);
-                }}
-                disabled={sendBackMutation.isPending}
-              >
-                Send Back
-              </Button>
-            )}
-            {canUnclaim && (
-              <Button
-                type="button"
-                variant="secondary"
-                onClick={() => unclaimMutation.mutate()}
-                disabled={unclaimMutation.isPending}
-              >
-                Release / Unclaim
-              </Button>
-            )}
-            {showReject && (
-              <Button
-                type="button"
-                variant="danger"
-                onClick={() => setConfirmReject(true)}
-                disabled={rejectMutation.isPending}
-              >
-                Reject
-              </Button>
-            )}
-            {canCancel && (
-              <Button
-                type="button"
-                variant="ghost"
-                onClick={() => {
-                  setCancelReason('');
-                  setIsCancelModalOpen(true);
-                }}
-              >
-                Cancel Workflow
-              </Button>
-            )}
-          </DecisionBar>
-        </div>
-      )}
 
       <ConfirmSheet
         open={confirmReject}

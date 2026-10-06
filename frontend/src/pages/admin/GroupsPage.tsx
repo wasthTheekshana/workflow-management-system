@@ -1,21 +1,38 @@
 import { FormEvent, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AdminGroup, createGroup, deleteGroup, listGroups, renameGroup } from '../../api/groups';
 import { ApiError } from '../../api/client';
+import {
+  Button,
+  Column,
+  ConfirmSheet,
+  DataTable,
+  EmptyState,
+  Field,
+  InlineError,
+  Input,
+  PageHeader,
+  Sheet,
+  Spinner,
+} from '../../components/ui';
 
 export function GroupsPage() {
   const queryClient = useQueryClient();
-  const { data: groups, isLoading } = useQuery({ queryKey: ['groups'], queryFn: listGroups });
+  const navigate = useNavigate();
+  const { data: groups, isLoading, error: loadError } = useQuery({ queryKey: ['groups'], queryFn: listGroups });
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const [createOpen, setCreateOpen] = useState(false);
+  const [deleting, setDeleting] = useState<AdminGroup | null>(null);
 
   const createMutation = useMutation({
     mutationFn: createGroup,
     onSuccess: () => {
       setName('');
+      setCreateOpen(false);
       queryClient.invalidateQueries({ queryKey: ['groups'] });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create group'),
@@ -56,92 +73,149 @@ export function GroupsPage() {
     setEditingName('');
   }
 
-  function handleRenameSubmit(event: FormEvent, id: string) {
+  function handleRenameSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!editingId) return;
     setError(null);
-    renameMutation.mutate({ id, name: editingName });
+    renameMutation.mutate({ id: editingId, name: editingName });
   }
 
   function handleDelete(group: AdminGroup) {
-    if (window.confirm(`Delete group "${group.name}"? This cannot be undone.`)) {
-      setError(null);
-      deleteMutation.mutate(group.id);
-    }
+    setError(null);
+    deleteMutation.mutate(group.id);
   }
 
+  function openCreate() {
+    setError(null);
+    setCreateOpen(true);
+  }
+
+  const columns: Column<AdminGroup>[] = [
+    { key: 'name', header: 'Group', primary: true, cell: (g) => (
+        <Link to={`/admin/groups/${g.id}`} onClick={(e) => e.stopPropagation()} className="break-words text-accent hover:underline">
+          {g.name}
+        </Link>
+      ),
+    },
+    { key: 'members', header: 'Members', cell: (g) => <span className="text-muted">{g.memberCount} members</span> },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cell: (g) => (
+        <div className="flex flex-wrap justify-end gap-2">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={(e) => {
+              e.stopPropagation();
+              startEditing(g);
+            }}
+          >
+            Rename
+          </Button>
+          <Button
+            type="button"
+            variant="ghost"
+            disabled={deleteMutation.isPending}
+            onClick={(e) => {
+              e.stopPropagation();
+              setDeleting(g);
+            }}
+          >
+            <span className="text-status-overdue">Delete</span>
+          </Button>
+        </div>
+      ),
+    },
+  ];
+
+  const addButton = (
+    <Button type="button" onClick={openCreate}>
+      Create group
+    </Button>
+  );
+
   return (
-    <div className="max-w-2xl">
-      <h1 className="mb-4 text-xl font-bold">Groups</h1>
+    <div className="min-w-0">
+      <PageHeader title="Groups" description="Sets of people that can be assigned to workflow steps." actions={addButton} />
 
-      <form onSubmit={handleSubmit} className="mb-6 flex gap-2">
-        <input
-          type="text"
-          required
-          placeholder="Group name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="flex-1 rounded border border-gray-300 px-3 py-2 text-sm"
+      {error && !createOpen && editingId === null && (
+        <div className="mb-4">
+          <InlineError>{error}</InlineError>
+        </div>
+      )}
+      {isLoading && <Spinner />}
+      {loadError && <InlineError>Groups could not be loaded. Refresh to try again.</InlineError>}
+      {groups && (
+        <DataTable
+          rows={groups}
+          rowKey={(g) => g.id}
+          columns={columns}
+          onRowClick={(g) => navigate(`/admin/groups/${g.id}`)}
+          empty={<EmptyState title="No groups yet" hint="Create a group to assign people together." action={addButton} />}
         />
-        <button
-          type="submit"
-          disabled={createMutation.isPending}
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          Create
-        </button>
-      </form>
-      {error && <p className="mb-4 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      )}
 
-      {isLoading && <p className="text-sm text-gray-500">Loading...</p>}
-      <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-        {groups?.map((group) => (
-          <li key={group.id} className="flex items-center justify-between px-4 py-3 text-sm">
-            {editingId === group.id ? (
-              <form onSubmit={(e) => handleRenameSubmit(e, group.id)} className="flex flex-1 items-center gap-2">
-                <input
-                  type="text"
-                  required
-                  autoFocus
-                  value={editingName}
-                  onChange={(e) => setEditingName(e.target.value)}
-                  className="flex-1 rounded border border-gray-300 px-2 py-1 text-sm"
-                />
-                <button
-                  type="submit"
-                  disabled={renameMutation.isPending}
-                  className="text-sm text-blue-700 hover:underline"
-                >
-                  Save
-                </button>
-                <button type="button" onClick={cancelEditing} className="text-sm text-gray-500 hover:underline">
-                  Cancel
-                </button>
-              </form>
-            ) : (
-              <>
-                <span>
-                  <Link to={`/admin/groups/${group.id}`} className="text-blue-700 hover:underline">
-                    {group.name}
-                  </Link>
-                  <span className="ml-2 text-gray-500">({group.memberCount} members)</span>
-                </span>
-                <span className="flex gap-3">
-                  <button onClick={() => startEditing(group)} className="text-sm text-blue-700 hover:underline">
-                    Rename
-                  </button>
-                  <button
-                    onClick={() => handleDelete(group)}
-                    disabled={deleteMutation.isPending}
-                    className="text-sm text-red-700 hover:underline"
-                  >
-                    Delete
-                  </button>
-                </span>
-              </>
-            )}
-          </li>
-        ))}
-      </ul>
+      <Sheet
+        open={createOpen}
+        title="Create group"
+        onClose={() => setCreateOpen(false)}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="create-group-form" loading={createMutation.isPending}>
+              Create
+            </Button>
+          </>
+        }
+      >
+        <form id="create-group-form" onSubmit={handleSubmit}>
+          <Field label="Group name">
+            <Input type="text" required placeholder="Group name" value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          {error && <InlineError>{error}</InlineError>}
+        </form>
+      </Sheet>
+
+      <Sheet
+        open={editingId !== null}
+        title="Rename group"
+        onClose={cancelEditing}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={cancelEditing}>
+              Cancel
+            </Button>
+            <Button type="submit" form="rename-group-form" loading={renameMutation.isPending}>
+              Save
+            </Button>
+          </>
+        }
+      >
+        <form id="rename-group-form" onSubmit={handleRenameSubmit}>
+          <Field label="Group name">
+            <Input type="text" required autoFocus value={editingName} onChange={(e) => setEditingName(e.target.value)} />
+          </Field>
+          {error && <InlineError>{error}</InlineError>}
+        </form>
+      </Sheet>
+
+      <ConfirmSheet
+        open={deleting !== null}
+        title="Delete group"
+        message={deleting ? `Delete group "${deleting.name}"? This cannot be undone.` : ''}
+        confirmLabel="Delete group"
+        destructive
+        loading={deleteMutation.isPending}
+        onCancel={() => setDeleting(null)}
+        onConfirm={() => {
+          if (deleting) handleDelete(deleting);
+          setDeleting(null);
+        }}
+      />
     </div>
   );
 }

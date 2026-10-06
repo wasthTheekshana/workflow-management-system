@@ -1,22 +1,28 @@
 import { FormEvent, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { createWorkflowTemplate, listWorkflowTemplates } from '../../api/workflowTemplates';
 import { ApiError } from '../../api/client';
+import { Button, Column, DataTable, EmptyState, Field, InlineError, Input, PageHeader, Sheet, Spinner } from '../../components/ui';
+
+type WorkflowTemplateRow = NonNullable<Awaited<ReturnType<typeof listWorkflowTemplates>>>[number];
 
 export function WorkflowTemplatesPage() {
   const queryClient = useQueryClient();
-  const { data: workflowTemplates, isLoading } = useQuery({
+  const navigate = useNavigate();
+  const { data: workflowTemplates, isLoading, error: loadError } = useQuery({
     queryKey: ['workflowTemplates'],
     queryFn: listWorkflowTemplates,
   });
   const [name, setName] = useState('');
   const [error, setError] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const createMutation = useMutation({
     mutationFn: createWorkflowTemplate,
     onSuccess: () => {
       setName('');
+      setSheetOpen(false);
       queryClient.invalidateQueries({ queryKey: ['workflowTemplates'] });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create workflow template'),
@@ -28,39 +34,70 @@ export function WorkflowTemplatesPage() {
     createMutation.mutate(name);
   }
 
+  function openCreate() {
+    setError(null);
+    setSheetOpen(true);
+  }
+
+  const columns: Column<WorkflowTemplateRow>[] = [
+    { key: 'name', header: 'Name', primary: true, cell: (w) => (
+        <Link to={`/admin/workflow-templates/${w.id}`} onClick={(e) => e.stopPropagation()} className="break-words text-accent hover:underline">
+          {w.name}
+        </Link>
+      ),
+    },
+  ];
+
+  const addButton = (
+    <Button type="button" onClick={openCreate}>
+      Create workflow template
+    </Button>
+  );
+
   return (
-    <div className="max-w-2xl">
-      <h1 className="mb-4 text-xl font-bold">Workflow Templates</h1>
+    <div className="min-w-0">
+      <PageHeader title="Workflow Templates" description="Approval flows that document types can use." actions={addButton} />
 
-      <form onSubmit={handleSubmit} className="mb-6 flex gap-2">
-        <input
-          type="text"
-          required
-          placeholder="Workflow template name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="flex-1 rounded border border-gray-300 px-3 py-2 text-sm"
+      {isLoading && <Spinner />}
+      {loadError && <InlineError>Workflow templates could not be loaded. Refresh to try again.</InlineError>}
+      {workflowTemplates && (
+        <DataTable
+          rows={workflowTemplates}
+          rowKey={(w) => w.id}
+          columns={columns}
+          onRowClick={(w) => navigate(`/admin/workflow-templates/${w.id}`)}
+          empty={<EmptyState title="No workflow templates yet" hint="Create a workflow template to get started." action={addButton} />}
         />
-        <button
-          type="submit"
-          disabled={createMutation.isPending}
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          Create
-        </button>
-      </form>
-      {error && <p className="mb-4 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      )}
 
-      {isLoading && <p className="text-sm text-gray-500">Loading...</p>}
-      <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-        {workflowTemplates?.map((workflowTemplate) => (
-          <li key={workflowTemplate.id} className="px-4 py-3 text-sm">
-            <Link to={`/admin/workflow-templates/${workflowTemplate.id}`} className="text-blue-700 hover:underline">
-              {workflowTemplate.name}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <Sheet
+        open={sheetOpen}
+        title="Create workflow template"
+        onClose={() => setSheetOpen(false)}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => setSheetOpen(false)}>
+              Cancel
+            </Button>
+            <Button type="submit" form="create-workflow-template-form" loading={createMutation.isPending}>
+              Create
+            </Button>
+          </>
+        }
+      >
+        <form id="create-workflow-template-form" onSubmit={handleSubmit}>
+          <Field label="Workflow template name">
+            <Input
+              type="text"
+              required
+              placeholder="Workflow template name"
+              value={name}
+              onChange={(e) => setName(e.target.value)}
+            />
+          </Field>
+          {error && <InlineError>{error}</InlineError>}
+        </form>
+      </Sheet>
     </div>
   );
 }

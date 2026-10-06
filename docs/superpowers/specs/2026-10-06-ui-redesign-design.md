@@ -25,7 +25,7 @@ Non-goals: dark mode, new features, backend changes, new UI library, restyling T
 | `canvas` | `#F4F6F8` | App background |
 | `surface` | `#FFFFFF` | Panels, tables, forms |
 | `rule` | `#E1E6EC` | Borders, dividers |
-| `body` | `#3A4658` | Body text (secondary `#6B7788`) |
+| `body` | `#3A4658` | Body text (secondary `#5F6B7C`) |
 
 Status tokens (text / tint): overdue `#B4281E`/`#FCEDEB`, due-soon `#9A6200`/`#FBF1DC`, approved `#1F7A4D`/`#E4F4EB`, in-progress/waiting `#4A5B73`/`#E9EDF3`, consensus tags `#5B3FC0`/`#EFEAFB`.
 

@@ -88,7 +88,7 @@ export function DocumentPanel({
   }
 
   return (
-    <div className="overflow-x-auto">
+    <div className="h-[75vh] min-h-[28rem] overflow-x-auto">
       <OnlineEditor config={config} onError={onError ?? (() => {})} />
     </div>
   );

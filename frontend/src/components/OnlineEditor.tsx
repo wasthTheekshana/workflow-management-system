@@ -63,7 +63,7 @@ export function OnlineEditor({ config, onError }: OnlineEditorProps) {
       <div className="flex gap-1 overflow-x-auto border-b border-rule p-2">
         <span className="px-2 text-sm font-medium text-ink">Editing: {config.document.title}</span>
       </div>
-      <div id={containerId} className="flex-1" />
+      <div id={containerId} className="h-full min-h-0 flex-1" />
     </div>
   );
 }

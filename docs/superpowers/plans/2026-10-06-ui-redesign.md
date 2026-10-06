@@ -14,7 +14,7 @@
 
 - Frontend only (`frontend/`). Do not edit `frontend/src/api/*`, `AuthContext`, `App.tsx` route paths, or anything under `backend/`.
 - No new dependencies. Tailwind utilities + tokens only.
-- Palette (verbatim): ink `#16223B`, accent `#2547D0`, canvas `#F4F6F8`, surface `#FFFFFF`, rule `#E1E6EC`, body `#3A4658`, muted `#6B7788`.
+- Palette (verbatim): ink `#16223B`, accent `#2547D0`, canvas `#F4F6F8`, surface `#FFFFFF`, rule `#E1E6EC`, body `#3A4658`, muted `#5F6B7C`.
 - Status (text/tint): overdue `#B4281E`/`#FCEDEB`, due `#9A6200`/`#FBF1DC`, approved `#1F7A4D`/`#E4F4EB`, progress `#4A5B73`/`#E9EDF3`, consensus `#5B3FC0`/`#EFEAFB`.
 - Radii: 6px controls (`rounded-control`), 10px panels (`rounded-panel`). Near-no shadows; 1px `border-rule` separates panels.
 - Touch targets at least 44px on phones (`min-h-11`), input text 16px on phones (`text-base sm:text-sm`).
@@ -71,7 +71,7 @@ export default {
         surface: '#FFFFFF',
         rule: '#E1E6EC',
         body: '#3A4658',
-        muted: '#6B7788',
+        muted: '#5F6B7C',
         accent: { DEFAULT: '#2547D0', hover: '#1B38A8', soft: '#EAEFFD' },
         status: {
           overdue: { DEFAULT: '#B4281E', bg: '#FCEDEB' },

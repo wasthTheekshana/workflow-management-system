@@ -9,7 +9,7 @@ export default {
         surface: '#FFFFFF',
         rule: '#E1E6EC',
         body: '#3A4658',
-        muted: '#6B7788',
+        muted: '#5F6B7C',
         accent: { DEFAULT: '#2547D0', hover: '#1B38A8', soft: '#EAEFFD' },
         status: {
           overdue: { DEFAULT: '#B4281E', bg: '#FCEDEB' },

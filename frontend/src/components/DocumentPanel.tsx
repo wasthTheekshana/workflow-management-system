@@ -23,9 +23,12 @@ interface DocumentPanelProps {
 }
 
 function PanelMessage({ tone, children }: { tone: 'muted' | 'error'; children: string }) {
-  const toneClass = tone === 'error' ? 'border-red-200 bg-red-50 text-red-700' : 'border-dashed border-gray-300 text-gray-500';
+  const toneClass =
+    tone === 'error'
+      ? 'border-status-overdue bg-status-overdue-bg text-status-overdue'
+      : 'border-dashed border-rule bg-surface text-muted';
   return (
-    <div className={`flex h-full min-h-[60vh] items-center justify-center rounded border text-sm ${toneClass}`}>
+    <div className={`flex h-full min-h-[60vh] items-center justify-center rounded-panel border text-sm ${toneClass}`}>
       {children}
     </div>
   );
@@ -60,13 +63,15 @@ export function DocumentPanel({
   if (format === 'richtext') {
     if (!richText) return null;
     return (
-      <RichTextEditor
-        title={title}
-        initialContent={richText.content}
-        editable={richText.editable}
-        saving={richText.saving}
-        onSave={richText.onSave}
-      />
+      <div className="overflow-x-auto rounded-panel border border-rule bg-surface">
+        <RichTextEditor
+          title={title}
+          initialContent={richText.content}
+          editable={richText.editable}
+          saving={richText.saving}
+          onSave={richText.onSave}
+        />
+      </div>
     );
   }
 
@@ -82,5 +87,9 @@ export function DocumentPanel({
     return <PanelMessage tone="error">Could not load the document editor.</PanelMessage>;
   }
 
-  return <OnlineEditor config={config} onError={onError ?? (() => {})} />;
+  return (
+    <div className="overflow-x-auto rounded-panel border border-rule bg-surface">
+      <OnlineEditor config={config} onError={onError ?? (() => {})} />
+    </div>
+  );
 }

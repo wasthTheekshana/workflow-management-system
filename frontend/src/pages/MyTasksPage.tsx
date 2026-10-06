@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getMyTasks, TaskListItem } from '../api/instances';
 import { getSlaBadgeInfo } from '../utils/sla';
-import { Badge, EmptyState, InlineError, LinkButton, PageHeader, Spinner, Tabs, statusTone } from '../components/ui';
+import { Badge, EmptyState, InlineError, LinkButton, PageHeader, Spinner, Tabs, statusTone, tabPanelProps } from '../components/ui';
 
 function TaskCard({ task }: { task: TaskListItem }) {
   const sla = getSlaBadgeInfo(task.stage_due_at, task.is_overdue, task.status);
@@ -59,6 +59,7 @@ export function MyTasksPage() {
       {data && (
         <>
           <Tabs
+            idPrefix="my-tasks"
             active={tab}
             onChange={(id) => setTab(id as TabId)}
             tabs={[
@@ -67,18 +68,20 @@ export function MyTasksPage() {
               { id: 'completed', label: 'Completed', count: lists.completed.length },
             ]}
           />
-          {lists[tab].length === 0 ? (
-            <EmptyState
-              {...empty[tab]}
-              action={tab === 'assigned' ? <LinkButton to="/instances/new" variant="secondary">Start a document</LinkButton> : undefined}
-            />
-          ) : (
-            <div className="space-y-2">
-              {lists[tab].map((t) => (
-                <TaskCard key={t.id} task={t} />
-              ))}
-            </div>
-          )}
+          <div {...tabPanelProps('my-tasks', tab)}>
+            {lists[tab].length === 0 ? (
+              <EmptyState
+                {...empty[tab]}
+                action={tab === 'assigned' ? <LinkButton to="/instances/new" variant="secondary">Start a document</LinkButton> : undefined}
+              />
+            ) : (
+              <div className="space-y-2">
+                {lists[tab].map((t) => (
+                  <TaskCard key={t.id} task={t} />
+                ))}
+              </div>
+            )}
+          </div>
         </>
       )}
     </div>

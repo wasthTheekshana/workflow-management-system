@@ -48,6 +48,7 @@ import {
   Textarea,
   buttonClass,
   statusTone,
+  tabPanelProps,
 } from '../components/ui';
 import { AuditTimeline } from '../components/instance/AuditTimeline';
 import { DecisionBar } from '../components/instance/DecisionBar';
@@ -69,6 +70,8 @@ function canActLocally(stage: StageInfo, instance: WorkflowInstance, userId: str
   }
   return false;
 }
+
+const DETAIL_TABS_PREFIX = 'instance-detail';
 
 export function InstanceDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -311,6 +314,11 @@ export function InstanceDetailPage() {
     </svg>
   );
   const show = (t: 'document' | 'activity' | 'files') => (tab === t ? '' : 'hidden lg:block');
+  // Several sections share the 'document' tab: only the first carries the panel id that the tab's aria-controls targets.
+  const panel = (t: 'document' | 'activity' | 'files', primary = false) => {
+    const { id, ...rest } = tabPanelProps(DETAIL_TABS_PREFIX, t);
+    return primary ? { id, ...rest } : rest;
+  };
 
   return (
     <div className="pb-24 lg:pb-0">
@@ -343,6 +351,7 @@ export function InstanceDetailPage() {
 
       <div className="lg:hidden">
         <Tabs
+          idPrefix={DETAIL_TABS_PREFIX}
           tabs={[
             { id: 'document', label: 'Document' },
             { id: 'activity', label: 'Activity' },
@@ -355,7 +364,7 @@ export function InstanceDetailPage() {
 
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="contents min-w-0 lg:flex lg:flex-col lg:gap-5">
-          <div className={`min-w-0 ${show('document')}`}>
+          <div {...panel('document', true)} className={`min-w-0 ${show('document')}`}>
             <div className="mb-4 flex flex-wrap gap-2">
               {!isRichText && (
                 <>
@@ -465,7 +474,7 @@ export function InstanceDetailPage() {
           </DecisionBar>
           )}
 
-          <div className={`min-w-0 ${show('document')}`}>
+          <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
             <div className="min-h-[70vh] min-w-0">
               <DocumentPanel
                 format={detail.contentFormat}
@@ -487,7 +496,7 @@ export function InstanceDetailPage() {
             </div>
           </div>
 
-          <div className={`min-w-0 ${show('document')}`}>
+          <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
             <Panel
               title="Version History"
               padded={false}
@@ -514,7 +523,7 @@ export function InstanceDetailPage() {
 
         <div className="contents min-w-0 lg:flex lg:flex-col lg:gap-5">
           {instance.status === 'in_progress' && (currentStage?.sla_hours || instance.stage_due_at) && (
-            <div className={`order-first min-w-0 lg:order-none ${show('document')}`}>
+            <div {...panel('document')} className={`order-first min-w-0 lg:order-none ${show('document')}`}>
               <Panel
                 title="Stage SLA Tracking"
                 actions={
@@ -534,7 +543,7 @@ export function InstanceDetailPage() {
           )}
 
           {instance.status === 'in_progress' && isConsensusStage && stageApprovals && (
-            <div className={`order-first min-w-0 lg:order-none ${show('document')}`}>
+            <div {...panel('document')} className={`order-first min-w-0 lg:order-none ${show('document')}`}>
               <Panel
                 title={stageApprovals.consensusType === 'all' ? 'Parallel AND Consensus' : 'Parallel OR Consensus'}
                 actions={
@@ -589,7 +598,7 @@ export function InstanceDetailPage() {
           )}
 
           {allStages.length > 0 && (
-            <div className={`min-w-0 ${show('document')}`}>
+            <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
               <Panel title="Stages">
                 <ol className="flex flex-col gap-2">
                   {allStages.map((s) => {
@@ -614,7 +623,7 @@ export function InstanceDetailPage() {
             </div>
           )}
 
-          <div className={`min-w-0 ${show('files')}`}>
+          <div {...panel('files', true)} className={`min-w-0 ${show('files')}`}>
             <Panel
               title={`Supporting Attachments ${attachments && attachments.length > 0 ? `(${attachments.length})` : ''}`}
               padded={false}
@@ -664,10 +673,9 @@ export function InstanceDetailPage() {
                           {canDelete && (
                             <Button
                               type="button"
-                              variant="ghost"
+                              variant="danger-ghost"
                               onClick={() => setAttachmentToDelete(att)}
                               disabled={deleteAttachmentMutation.isPending}
-                              className="text-status-overdue"
                             >
                               Delete
                             </Button>
@@ -684,7 +692,7 @@ export function InstanceDetailPage() {
             </Panel>
           </div>
 
-          <div className={`flex min-w-0 flex-col gap-5 ${show('activity')}`}>
+          <div {...panel('activity', true)} className={`flex min-w-0 flex-col gap-5 ${show('activity')}`}>
             {instanceCommentsError instanceof ApiError && instanceCommentsError.status !== 403 && (
               <InlineError>Could not load comments.</InlineError>
             )}

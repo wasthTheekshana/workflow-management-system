@@ -42,14 +42,26 @@ export function StageBuilder({
   const pendingInvalid = useRef<number | null>(null);
   const revealInvalid = useRef<number | null>(null);
   const [revealTick, setRevealTick] = useState(0);
+  const revealing = useRef(false);
+  const invalidTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (invalidTimer.current !== null) clearTimeout(invalidTimer.current);
+    },
+    [],
+  );
 
   function handleInvalid(index: number) {
+    // reportValidity() below re-fires invalid events on the control; ignore those.
+    if (revealing.current) return;
     if (pendingInvalid.current !== null) {
       pendingInvalid.current = Math.min(pendingInvalid.current, index);
       return;
     }
     pendingInvalid.current = index;
-    setTimeout(() => {
+    invalidTimer.current = setTimeout(() => {
+      invalidTimer.current = null;
       const lowest = pendingInvalid.current;
       pendingInvalid.current = null;
       if (lowest === null) return;
@@ -65,8 +77,13 @@ export function StageBuilder({
     revealInvalid.current = null;
     const control = document.getElementById(`stage-${index}-controls`)?.querySelector<HTMLElement>(':invalid');
     if (control) {
-      control.focus();
-      (control as HTMLInputElement).reportValidity?.();
+      revealing.current = true;
+      try {
+        control.focus();
+        (control as HTMLInputElement).reportValidity?.();
+      } finally {
+        revealing.current = false;
+      }
     }
   }, [revealTick]);
 

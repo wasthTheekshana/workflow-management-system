@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { updateProfile } from '../api/auth';
 import { ApiError } from '../api/client';
+import { Button, Field, Input, InlineError, PageHeader, Panel } from '../components/ui';
 
 export function ProfilePage() {
   const [fullName, setFullName] = useState('');
@@ -51,66 +52,42 @@ export function ProfilePage() {
   }
 
   return (
-    <div className="max-w-md space-y-6">
-      <h1 className="text-xl font-bold">Profile</h1>
+    <div className="max-w-xl">
+      <PageHeader title="Profile" />
+      <div className="space-y-6">
+        <Panel title="Display name">
+          <form onSubmit={handleNameSubmit}>
+            {nameMessage && (
+              <div className="mb-4 rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">{nameMessage}</div>
+            )}
+            {nameError && <div className="mb-4"><InlineError>{nameError}</InlineError></div>}
+            <Field label="Name">
+              <Input type="text" required value={fullName} onChange={(e) => setFullName(e.target.value)} />
+            </Field>
+            <Button type="submit" loading={isSavingName}>
+              {isSavingName ? 'Saving...' : 'Save name'}
+            </Button>
+          </form>
+        </Panel>
 
-      <form onSubmit={handleNameSubmit} className="space-y-3 rounded border border-gray-200 bg-white p-4">
-        <h2 className="text-sm font-semibold text-gray-700">Display name</h2>
-        {nameMessage && <p className="rounded bg-green-50 p-2 text-sm text-green-700">{nameMessage}</p>}
-        {nameError && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{nameError}</p>}
-        <label className="block text-sm">
-          Name
-          <input
-            type="text"
-            required
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={isSavingName}
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          {isSavingName ? 'Saving...' : 'Save name'}
-        </button>
-      </form>
-
-      <form onSubmit={handlePasswordSubmit} className="space-y-3 rounded border border-gray-200 bg-white p-4">
-        <h2 className="text-sm font-semibold text-gray-700">Change password</h2>
-        {passwordMessage && <p className="rounded bg-green-50 p-2 text-sm text-green-700">{passwordMessage}</p>}
-        {passwordError && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{passwordError}</p>}
-        <label className="block text-sm">
-          New password
-          <input
-            type="password"
-            required
-            minLength={8}
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <label className="block text-sm">
-          Confirm new password
-          <input
-            type="password"
-            required
-            minLength={8}
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={isSavingPassword}
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          {isSavingPassword ? 'Saving...' : 'Save password'}
-        </button>
-      </form>
+        <Panel title="Change password">
+          <form onSubmit={handlePasswordSubmit}>
+            {passwordMessage && (
+              <div className="mb-4 rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">{passwordMessage}</div>
+            )}
+            {passwordError && <div className="mb-4"><InlineError>{passwordError}</InlineError></div>}
+            <Field label="New password">
+              <Input type="password" required minLength={8} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+            </Field>
+            <Field label="Confirm new password">
+              <Input type="password" required minLength={8} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+            </Field>
+            <Button type="submit" loading={isSavingPassword}>
+              {isSavingPassword ? 'Saving...' : 'Save password'}
+            </Button>
+          </form>
+        </Panel>
+      </div>
     </div>
   );
 }

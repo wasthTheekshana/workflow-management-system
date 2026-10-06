@@ -4,6 +4,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { addGroupMember, getGroup, removeGroupMember, updateGroupMemberLevel } from '../../api/groups';
 import { listUsers } from '../../api/users';
 import { ApiError } from '../../api/client';
+import { Button, EmptyState, Field, InlineError, LinkButton, PageHeader, Panel, Select, Spinner } from '../../components/ui';
 
 export function GroupDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -52,91 +53,100 @@ export function GroupDetailPage() {
     addMutation.mutate();
   }
 
-  if (isLoading) return <p className="text-sm text-gray-500">Loading...</p>;
-  if (!group) return <p className="text-sm text-red-700">Group not found.</p>;
+  if (isLoading) return <Spinner />;
+  if (!group) return <InlineError>Group could not be loaded. Refresh to try again.</InlineError>;
 
   const memberIds = new Set(group.members.map((m) => m.id));
   const availableUsers = users?.filter((u) => !memberIds.has(u.id)) ?? [];
 
   return (
-    <div className="max-w-2xl">
-      <h1 className="mb-4 text-xl font-bold">{group.name}</h1>
+    <div className="min-w-0 max-w-2xl">
+      <PageHeader
+        title={group.name}
+        actions={
+          <LinkButton to="/admin/groups" variant="ghost">
+            Back to list
+          </LinkButton>
+        }
+      />
 
-      <h2 className="mb-2 text-sm font-semibold text-gray-700">Members</h2>
-      <ul className="mb-6 divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-        {group.members.map((member) => (
-          <li key={member.id} className="flex items-center justify-between gap-4 px-4 py-3 text-sm">
-            <div className="flex items-center gap-3">
-              <span className="font-medium text-gray-900">
-                {member.full_name ? `${member.full_name} (${member.email})` : member.email}
-              </span>
-            </div>
-            <div className="flex items-center gap-3">
-              <label className="flex items-center gap-1 text-xs text-gray-500">
-                Level:
-                <select
-                  value={member.level}
-                  onChange={(e) =>
-                    updateLevelMutation.mutate({ userId: member.id, level: Number(e.target.value) })
-                  }
-                  disabled={updateLevelMutation.isPending}
-                  className="rounded border border-gray-300 bg-gray-50 px-2 py-1 text-xs font-semibold text-gray-700"
-                >
-                  <option value={1}>Level 1</option>
-                  <option value={2}>Level 2</option>
-                  <option value={3}>Level 3</option>
-                  <option value={4}>Level 4</option>
-                  <option value={5}>Level 5</option>
-                </select>
-              </label>
-              <button
-                onClick={() => removeMutation.mutate(member.id)}
-                disabled={removeMutation.isPending}
-                className="text-sm text-red-700 hover:underline"
-              >
-                Remove
-              </button>
-            </div>
-          </li>
-        ))}
-        {group.members.length === 0 && <li className="px-4 py-3 text-sm text-gray-500">No members yet.</li>}
-      </ul>
+      {error && (
+        <div className="mb-4">
+          <InlineError>{error}</InlineError>
+        </div>
+      )}
 
-      <h2 className="mb-2 text-sm font-semibold text-gray-700">Add member</h2>
-      <form onSubmit={handleSubmit} className="flex flex-wrap gap-2">
-        <select
-          required
-          value={selectedUserId}
-          onChange={(e) => setSelectedUserId(e.target.value)}
-          className="min-w-[200px] flex-1 rounded border border-gray-300 px-3 py-2 text-sm"
-        >
-          <option value="">Select a user</option>
-          {availableUsers.map((user) => (
-            <option key={user.id} value={user.id}>
-              {user.full_name ? `${user.full_name} (${user.email})` : user.email}
-            </option>
-          ))}
-        </select>
-        <select
-          value={selectedLevel}
-          onChange={(e) => setSelectedLevel(Number(e.target.value))}
-          className="rounded border border-gray-300 px-3 py-2 text-sm"
-        >
-          <option value={1}>Level 1 (Junior / Staff)</option>
-          <option value={2}>Level 2 (Senior / Reviewer)</option>
-          <option value={3}>Level 3 (Lead / Manager)</option>
-          <option value={4}>Level 4 (Director / Head)</option>
-          <option value={5}>Level 5 (Executive)</option>
-        </select>
-        <button
-          type="submit"
-          disabled={addMutation.isPending}
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          Add
-        </button>
-      </form>
-      {error && <p className="mt-4 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      <div className="space-y-5">
+        <Panel title="Members" padded={false}>
+          {group.members.length === 0 ? (
+            <EmptyState title="No members yet" />
+          ) : (
+            <ul className="divide-y divide-rule">
+              {group.members.map((member) => (
+                <li key={member.id} className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+                  <span className="min-w-0 break-words font-medium text-ink">
+                    {member.full_name ? `${member.full_name} (${member.email})` : member.email}
+                  </span>
+                  <div className="flex flex-wrap items-center gap-3">
+                    <label className="flex items-center gap-2 text-muted">
+                      Level:
+                      <Select
+                        value={member.level}
+                        onChange={(e) =>
+                          updateLevelMutation.mutate({ userId: member.id, level: Number(e.target.value) })
+                        }
+                        disabled={updateLevelMutation.isPending}
+                        className="w-auto"
+                      >
+                        <option value={1}>Level 1</option>
+                        <option value={2}>Level 2</option>
+                        <option value={3}>Level 3</option>
+                        <option value={4}>Level 4</option>
+                        <option value={5}>Level 5</option>
+                      </Select>
+                    </label>
+                    <Button
+                      type="button"
+                      variant="ghost"
+                      onClick={() => removeMutation.mutate(member.id)}
+                      disabled={removeMutation.isPending}
+                    >
+                      <span className="text-status-overdue">Remove</span>
+                    </Button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Panel>
+
+        <Panel title="Add member">
+          <form onSubmit={handleSubmit}>
+            <Field label="User">
+              <Select required value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)}>
+                <option value="">Select a user</option>
+                {availableUsers.map((user) => (
+                  <option key={user.id} value={user.id}>
+                    {user.full_name ? `${user.full_name} (${user.email})` : user.email}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+            <Field label="Level">
+              <Select value={selectedLevel} onChange={(e) => setSelectedLevel(Number(e.target.value))}>
+                <option value={1}>Level 1 (Junior / Staff)</option>
+                <option value={2}>Level 2 (Senior / Reviewer)</option>
+                <option value={3}>Level 3 (Lead / Manager)</option>
+                <option value={4}>Level 4 (Director / Head)</option>
+                <option value={5}>Level 5 (Executive)</option>
+              </Select>
+            </Field>
+            <Button type="submit" loading={addMutation.isPending}>
+              Add
+            </Button>
+          </form>
+        </Panel>
+      </div>
     </div>
   );
 }

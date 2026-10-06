@@ -11,6 +11,7 @@ import { listUsers } from '../../api/users';
 import { listRoles } from '../../api/roles';
 import { listGroups } from '../../api/groups';
 import { ApiError } from '../../api/client';
+import { Badge, Button, EmptyState, Field, InlineError, Input, LinkButton, PageHeader, Panel, Select, Spinner } from '../../components/ui';
 
 const ALL_ACTIONS = ['forward', 'send_back', 'reject'] as const;
 
@@ -143,245 +144,217 @@ export function WorkflowTemplateDetailPage() {
 
   const isSaving = addStageMutation.isPending || updateStageMutation.isPending;
 
-  if (isLoading) return <p className="text-sm text-gray-500">Loading...</p>;
-  if (!workflowTemplate) return <p className="text-sm text-red-700">Workflow template not found.</p>;
+  if (isLoading) return <Spinner />;
+  if (!workflowTemplate) return <InlineError>Workflow template could not be loaded. Refresh to try again.</InlineError>;
+
+  const radioLabel = 'flex min-h-11 items-center gap-2 sm:min-h-0';
 
   return (
-    <div className="max-w-2xl">
-      <h1 className="mb-4 text-xl font-bold">{workflowTemplate.name}</h1>
+    <div className="min-w-0 max-w-2xl">
+      <PageHeader
+        title={workflowTemplate.name}
+        actions={
+          <LinkButton to="/admin/workflow-templates" variant="ghost">
+            Back to list
+          </LinkButton>
+        }
+      />
 
-      <h2 className="mb-2 text-sm font-semibold text-gray-700">Stages</h2>
-      <ul className="mb-6 divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-        {workflowTemplate.stages.map((stage) => (
-          <li key={stage.id} className="flex items-center justify-between px-4 py-3 text-sm">
-            <span className="flex flex-wrap items-center gap-1.5">
-              <span className="font-medium">
-                {stage.stage_order}. {stage.name}
-              </span>{' '}
-              — {assigneeLabel(stage)} — actions: {stage.allowed_actions.join(', ')}
-              {stage.consensus_type === 'all' && (
-                <span className="ml-2 inline-flex items-center rounded-full bg-purple-50 px-2 py-0.5 text-xs font-semibold text-purple-700 border border-purple-200">
-                  AND Consensus (All Approvers)
-                </span>
-              )}
-              {stage.consensus_type === 'any' && (
-                <span className="ml-2 inline-flex items-center rounded-full bg-cyan-50 px-2 py-0.5 text-xs font-semibold text-cyan-700 border border-cyan-200">
-                  OR Consensus (Any Approver)
-                </span>
-              )}
-              {stage.sla_hours ? (
-                <span className="ml-2 inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200">
-                  SLA: {stage.sla_hours}h
-                </span>
-              ) : (
-                <span className="ml-2 inline-flex items-center rounded-full bg-gray-50 px-2 py-0.5 text-xs text-gray-400 border border-gray-200">
-                  No SLA
-                </span>
-              )}
-            </span>
-            <button onClick={() => startEditingStage(stage)} className="text-sm text-blue-700 hover:underline">
-              Edit
-            </button>
-          </li>
-        ))}
-        {workflowTemplate.stages.length === 0 && (
-          <li className="px-4 py-3 text-sm text-gray-500">No stages configured yet.</li>
-        )}
-      </ul>
-
-      <h2 className="mb-2 text-sm font-semibold text-gray-700">
-        {editingStageOrder !== null ? `Edit stage ${editingStageOrder}` : 'Add stage'}
-      </h2>
-      <form onSubmit={handleSubmit} className="space-y-3 rounded border border-gray-200 bg-white p-4">
-        {editingStageOrder === null && (
-          <label className="block text-sm">
-            Stage order
-            <input
-              type="number"
-              min={1}
-              required
-              value={stageOrder}
-              onChange={(e) => setStageOrder(Number(e.target.value))}
-              className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-            />
-          </label>
-        )}
-        <label className="block text-sm">
-          Stage name
-          <input
-            type="text"
-            required
-            value={stageName}
-            onChange={(e) => setStageName(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <div className="flex gap-4 text-sm">
-          <label className="flex items-center gap-1">
-            <input
-              type="radio"
-              name="assigneeType"
-              checked={assigneeType === 'user'}
-              onChange={() => setAssigneeType('user')}
-            />
-            Assign to user
-          </label>
-          <label className="flex items-center gap-1">
-            <input
-              type="radio"
-              name="assigneeType"
-              checked={assigneeType === 'role'}
-              onChange={() => setAssigneeType('role')}
-            />
-            Assign to role
-          </label>
-          <label className="flex items-center gap-1">
-            <input
-              type="radio"
-              name="assigneeType"
-              checked={assigneeType === 'group'}
-              onChange={() => setAssigneeType('group')}
-            />
-            Assign to group
-          </label>
-        </div>
-        {assigneeType === 'user' ? (
-          <label className="block text-sm">
-            User
-            <select
-              required
-              value={assigneeUserId}
-              onChange={(e) => setAssigneeUserId(e.target.value)}
-              className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-            >
-              <option value="">Select a user</option>
-              {users?.map((user) => (
-                <option key={user.id} value={user.id}>
-                  {user.full_name ? `${user.full_name} (${user.email})` : user.email}
-                </option>
+      <div className="space-y-5">
+        <Panel title="Stages" padded={false}>
+          {workflowTemplate.stages.length === 0 ? (
+            <EmptyState title="No stages configured yet" />
+          ) : (
+            <ul className="divide-y divide-rule">
+              {workflowTemplate.stages.map((stage) => (
+                <li
+                  key={stage.id}
+                  className="flex flex-col gap-3 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
+                >
+                  <div className="min-w-0">
+                    <p className="break-words">
+                      <span className="font-medium text-ink">
+                        {stage.stage_order}. {stage.name}
+                      </span>{' '}
+                      — {assigneeLabel(stage)} — actions: {stage.allowed_actions.join(', ')}
+                    </p>
+                    <div className="mt-2 flex flex-wrap items-center gap-1.5">
+                      {stage.consensus_type === 'all' && <Badge tone="consensus">AND Consensus (All Approvers)</Badge>}
+                      {stage.consensus_type === 'any' && <Badge tone="consensus">OR Consensus (Any Approver)</Badge>}
+                      {stage.sla_hours ? (
+                        <Badge tone="progress">SLA: {stage.sla_hours}h</Badge>
+                      ) : (
+                        <Badge tone="neutral">No SLA</Badge>
+                      )}
+                    </div>
+                  </div>
+                  <Button type="button" variant="secondary" onClick={() => startEditingStage(stage)}>
+                    Edit
+                  </Button>
+                </li>
               ))}
-            </select>
-          </label>
-        ) : assigneeType === 'role' ? (
-          <label className="block text-sm">
-            Role
-            <select
-              required
-              value={assigneeRoleId}
-              onChange={(e) => setAssigneeRoleId(e.target.value)}
-              className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-            >
-              <option value="">Select a role</option>
-              {roles?.map((role) => (
-                <option key={role.id} value={role.id}>
-                  {role.name}
-                </option>
-              ))}
-            </select>
-          </label>
-        ) : (
-          <div className="space-y-3">
-            <label className="block text-sm">
-              Group
-              <select
-                required
-                value={assigneeGroupId}
-                onChange={(e) => setAssigneeGroupId(e.target.value)}
-                className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-              >
-                <option value="">Select a group</option>
-                {groups?.map((group) => (
-                  <option key={group.id} value={group.id}>
-                    {group.name}
-                  </option>
-                ))}
-              </select>
-            </label>
-            <label className="block text-sm">
-              Required Group Level (optional)
-              <select
-                value={assigneeGroupLevel}
-                onChange={(e) => setAssigneeGroupLevel(e.target.value ? Number(e.target.value) : '')}
-                className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-              >
-                <option value="">Any Level (all group members can claim)</option>
-                <option value={1}>Level 1 (Junior / Staff)</option>
-                <option value={2}>Level 2 (Senior / Reviewer)</option>
-                <option value={3}>Level 3 (Lead / Manager)</option>
-                <option value={4}>Level 4 (Director / Head)</option>
-                <option value={5}>Level 5 (Executive)</option>
-              </select>
-            </label>
-          </div>
-        )}
-
-        <label className="block text-sm">
-          SLA Target in Hours (optional)
-          <input
-            type="number"
-            min={1}
-            value={slaHours}
-            onChange={(e) => setSlaHours(e.target.value ? Number(e.target.value) : '')}
-            placeholder="e.g. 24 (leave blank for no SLA)"
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-          <span className="text-xs text-gray-500">
-            Expected turnaround time for this stage before it is marked overdue.
-          </span>
-        </label>
-
-        <label className="block text-sm">
-          Consensus Policy
-          <select
-            value={consensusType}
-            onChange={(e) => setConsensusType(e.target.value as 'single' | 'all' | 'any')}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          >
-            <option value="single">Single Assignee (Standard sequential claim & forward)</option>
-            <option value="all">AND Consensus (Require ALL eligible approvers to approve)</option>
-            <option value="any">OR Consensus (Require ANY single eligible approver to approve)</option>
-          </select>
-          <span className="text-xs text-gray-500">
-            Controls whether this stage advances on a single claim, requires unanimous group approval (AND), or accepts the first approval (OR).
-          </span>
-        </label>
-
-        <fieldset className="text-sm">
-          <legend className="mb-1 font-medium">Allowed actions</legend>
-          {ALL_ACTIONS.map((action) => (
-            <label key={action} className="mr-4 inline-flex items-center gap-1">
-              <input
-                type="checkbox"
-                checked={allowedActions.includes(action)}
-                onChange={() => toggleAction(action)}
-              />
-              {action}
-            </label>
-          ))}
-        </fieldset>
-        {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-        <div className="flex gap-2">
-          <button
-            type="submit"
-            disabled={isSaving}
-            className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            {editingStageOrder !== null ? 'Save changes' : 'Add stage'}
-          </button>
-          {editingStageOrder !== null && (
-            <button
-              type="button"
-              onClick={() => {
-                setError(null);
-                resetForm();
-              }}
-              className="rounded border border-gray-300 bg-white px-4 py-2 text-sm hover:bg-gray-50"
-            >
-              Cancel
-            </button>
+            </ul>
           )}
-        </div>
-      </form>
+        </Panel>
+
+        <Panel title={editingStageOrder !== null ? `Edit stage ${editingStageOrder}` : 'Add stage'}>
+          <form onSubmit={handleSubmit}>
+            {editingStageOrder === null && (
+              <Field label="Stage order">
+                <Input
+                  type="number"
+                  min={1}
+                  required
+                  value={stageOrder}
+                  onChange={(e) => setStageOrder(Number(e.target.value))}
+                />
+              </Field>
+            )}
+            <Field label="Stage name">
+              <Input type="text" required value={stageName} onChange={(e) => setStageName(e.target.value)} />
+            </Field>
+            <div className="mb-4 flex flex-wrap gap-x-4">
+              <label className={radioLabel}>
+                <input
+                  type="radio"
+                  name="assigneeType"
+                  checked={assigneeType === 'user'}
+                  onChange={() => setAssigneeType('user')}
+                />
+                Assign to user
+              </label>
+              <label className={radioLabel}>
+                <input
+                  type="radio"
+                  name="assigneeType"
+                  checked={assigneeType === 'role'}
+                  onChange={() => setAssigneeType('role')}
+                />
+                Assign to role
+              </label>
+              <label className={radioLabel}>
+                <input
+                  type="radio"
+                  name="assigneeType"
+                  checked={assigneeType === 'group'}
+                  onChange={() => setAssigneeType('group')}
+                />
+                Assign to group
+              </label>
+            </div>
+            {assigneeType === 'user' ? (
+              <Field label="User">
+                <Select required value={assigneeUserId} onChange={(e) => setAssigneeUserId(e.target.value)}>
+                  <option value="">Select a user</option>
+                  {users?.map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.full_name ? `${user.full_name} (${user.email})` : user.email}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : assigneeType === 'role' ? (
+              <Field label="Role">
+                <Select required value={assigneeRoleId} onChange={(e) => setAssigneeRoleId(e.target.value)}>
+                  <option value="">Select a role</option>
+                  {roles?.map((role) => (
+                    <option key={role.id} value={role.id}>
+                      {role.name}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            ) : (
+              <>
+                <Field label="Group">
+                  <Select required value={assigneeGroupId} onChange={(e) => setAssigneeGroupId(e.target.value)}>
+                    <option value="">Select a group</option>
+                    {groups?.map((group) => (
+                      <option key={group.id} value={group.id}>
+                        {group.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+                <Field label="Required Group Level (optional)">
+                  <Select
+                    value={assigneeGroupLevel}
+                    onChange={(e) => setAssigneeGroupLevel(e.target.value ? Number(e.target.value) : '')}
+                  >
+                    <option value="">Any Level (all group members can claim)</option>
+                    <option value={1}>Level 1 (Junior / Staff)</option>
+                    <option value={2}>Level 2 (Senior / Reviewer)</option>
+                    <option value={3}>Level 3 (Lead / Manager)</option>
+                    <option value={4}>Level 4 (Director / Head)</option>
+                    <option value={5}>Level 5 (Executive)</option>
+                  </Select>
+                </Field>
+              </>
+            )}
+
+            <Field
+              label="SLA Target in Hours (optional)"
+              hint="Expected turnaround time for this stage before it is marked overdue."
+            >
+              <Input
+                type="number"
+                min={1}
+                value={slaHours}
+                onChange={(e) => setSlaHours(e.target.value ? Number(e.target.value) : '')}
+                placeholder="e.g. 24 (leave blank for no SLA)"
+              />
+            </Field>
+
+            <Field
+              label="Consensus Policy"
+              hint="Controls whether this stage advances on a single claim, requires unanimous group approval (AND), or accepts the first approval (OR)."
+            >
+              <Select
+                value={consensusType}
+                onChange={(e) => setConsensusType(e.target.value as 'single' | 'all' | 'any')}
+              >
+                <option value="single">Single Assignee (Standard sequential claim & forward)</option>
+                <option value="all">AND Consensus (Require ALL eligible approvers to approve)</option>
+                <option value="any">OR Consensus (Require ANY single eligible approver to approve)</option>
+              </Select>
+            </Field>
+
+            <fieldset className="mb-4">
+              <legend className="mb-1 font-medium text-ink">Allowed actions</legend>
+              <div className="flex flex-wrap gap-x-4">
+                {ALL_ACTIONS.map((action) => (
+                  <label key={action} className={radioLabel}>
+                    <input
+                      type="checkbox"
+                      checked={allowedActions.includes(action)}
+                      onChange={() => toggleAction(action)}
+                    />
+                    {action}
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            {error && <InlineError>{error}</InlineError>}
+            <div className="flex flex-wrap gap-2">
+              <Button type="submit" loading={isSaving}>
+                {editingStageOrder !== null ? 'Save changes' : 'Add stage'}
+              </Button>
+              {editingStageOrder !== null && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => {
+                    setError(null);
+                    resetForm();
+                  }}
+                >
+                  Cancel
+                </Button>
+              )}
+            </div>
+          </form>
+        </Panel>
+      </div>
     </div>
   );
 }

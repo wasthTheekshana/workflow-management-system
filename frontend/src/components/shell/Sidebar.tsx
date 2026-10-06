@@ -1,5 +1,5 @@
 import { NavLink } from 'react-router-dom';
-import { useRef } from 'react';
+import { useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useFocusTrap } from '../ui';
 import { NAV_GROUPS } from './navConfig';
@@ -49,6 +49,16 @@ export function DesktopSidebar() {
 export function MobileDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
   const ref = useRef<HTMLDivElement>(null);
   useFocusTrap(open, ref, onClose);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const mq = window.matchMedia('(min-width: 1024px)');
+    const handle = (e: MediaQueryListEvent) => e.matches && onCloseRef.current();
+    if (mq.matches) onCloseRef.current();
+    mq.addEventListener('change', handle);
+    return () => mq.removeEventListener('change', handle);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="fixed inset-0 z-40 lg:hidden">

@@ -6,9 +6,6 @@ export function ProfileMenu() {
   const { logout } = useAuth();
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
-  // DecodedToken carries no display name or email, so use a generic label.
-  const label = 'Account';
-  const initials = label.slice(0, 2).toUpperCase();
 
   useEffect(() => {
     if (!open) return;
@@ -27,17 +24,20 @@ export function ProfileMenu() {
   return (
     <div ref={ref} className="relative">
       <button
+        type="button"
         onClick={() => setOpen((o) => !o)}
         aria-haspopup="menu"
         aria-expanded={open}
         aria-label="Account menu"
-        className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-soft text-sm font-semibold text-accent sm:h-9 sm:w-9"
+        className="flex h-11 w-11 items-center justify-center rounded-full bg-accent-soft text-accent sm:h-9 sm:w-9"
       >
-        {initials}
+        <svg viewBox="0 0 24 24" className="h-5 w-5" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+          <circle cx="12" cy="8" r="3.5" />
+          <path d="M5 20c0-3.6 3.1-6 7-6s7 2.4 7 6" />
+        </svg>
       </button>
       {open && (
         <div role="menu" className="absolute right-0 top-full z-30 mt-2 w-52 rounded-panel border border-rule bg-surface py-1">
-          <div className="truncate px-4 py-2 text-muted">{label}</div>
           <Link role="menuitem" to="/profile" onClick={() => setOpen(false)} className="flex min-h-11 items-center px-4 hover:bg-canvas sm:min-h-9">
             Profile
           </Link>

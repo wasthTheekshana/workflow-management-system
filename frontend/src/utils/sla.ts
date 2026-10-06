@@ -36,7 +36,7 @@ export function getSlaBadgeInfo(
       label,
       isOverdue: true,
       isApproaching: false,
-      className: 'bg-red-100 text-red-800 border border-red-200 font-semibold',
+      className: 'bg-status-overdue-bg text-status-overdue font-semibold',
     };
   }
 
@@ -46,7 +46,7 @@ export function getSlaBadgeInfo(
       label: `Due in ${hoursRemaining}h`,
       isOverdue: false,
       isApproaching: true,
-      className: 'bg-amber-100 text-amber-800 border border-amber-200 font-medium',
+      className: 'bg-status-due-bg text-status-due font-medium',
     };
   }
 
@@ -55,7 +55,7 @@ export function getSlaBadgeInfo(
     label: `Due in ${daysRemaining}d (${hoursRemaining}h)`,
     isOverdue: false,
     isApproaching: false,
-    className: 'bg-blue-50 text-blue-700 border border-blue-200 font-medium',
+    className: 'bg-status-progress-bg text-status-progress font-medium',
   };
 }
 

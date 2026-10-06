@@ -23,7 +23,7 @@ export default {
         sans: ['"Public Sans"', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
       },
       borderRadius: { control: '6px', panel: '10px' },
-      spacing: { safe: 'env(safe-area-inset-bottom)' },
+      spacing: { safe: 'env(safe-area-inset-bottom)', 62: '15.5rem' },
     },
   },
   plugins: [],

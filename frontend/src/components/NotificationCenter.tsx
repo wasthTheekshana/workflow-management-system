@@ -92,7 +92,7 @@ export function NotificationCenter() {
       <button
         onClick={() => setIsOpen((prev) => !prev)}
         aria-label="Notifications"
-        className="relative rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+        className="relative flex h-11 w-11 items-center justify-center rounded-full text-body hover:bg-canvas sm:h-9 sm:w-9"
       >
         <svg
           className="h-5 w-5"
@@ -110,7 +110,7 @@ export function NotificationCenter() {
         </svg>
 
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white shadow-sm ring-2 ring-white animate-pulse">
+          <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-status-overdue px-1 text-[10px] font-bold text-white shadow-sm ring-2 ring-white animate-pulse">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -118,7 +118,7 @@ export function NotificationCenter() {
 
       {/* Dropdown Panel */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-gray-200 bg-white shadow-xl ring-1 ring-black/5 z-50 overflow-hidden">
+        <div className="fixed inset-x-2 top-14 z-30 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 max-h-[70vh] overflow-y-auto rounded-panel border border-rule bg-surface">
           {/* Panel Header */}
           <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 bg-gray-50/70">
             <div className="flex items-center gap-2">

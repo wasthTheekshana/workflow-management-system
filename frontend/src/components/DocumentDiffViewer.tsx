@@ -1,4 +1,5 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useId, useRef } from 'react';
+import { useFocusTrap } from './ui/useFocusTrap';
 import {
   getInstanceVersions,
   getInstanceDiff,
@@ -24,6 +25,10 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
   const [loading, setLoading] = useState<boolean>(false);
   const [error, setError] = useState<string | null>(null);
   const [viewMode, setViewMode] = useState<'inline' | 'split'>('inline');
+
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const titleId = useId();
+  useFocusTrap(isOpen, dialogRef, onClose);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -82,43 +87,62 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
 
   if (!isOpen) return null;
 
+  const selectClass =
+    'min-h-11 rounded-control border border-rule bg-surface px-2.5 py-1.5 text-base font-medium text-ink sm:min-h-9 sm:text-xs';
+  const labelClass = 'text-xs font-semibold uppercase tracking-wider text-muted';
+  const modeClass = (active: boolean) =>
+    `min-h-11 rounded-control px-3 text-xs font-medium transition-colors sm:min-h-8 ${
+      active ? 'bg-surface font-semibold text-accent shadow-sm' : 'text-body hover:text-ink'
+    }`;
+
   return (
-    <div className="fixed inset-0 z-50 overflow-y-auto bg-slate-900/60 backdrop-blur-sm flex items-center justify-center p-4">
-      <div className="bg-white rounded-xl shadow-2xl border border-slate-200 w-full max-w-5xl flex flex-col max-h-[90vh] animate-in fade-in duration-200">
+    <div className="fixed inset-0 z-50 flex items-stretch justify-center sm:items-center sm:p-4">
+      <div className="absolute inset-0 bg-ink/50" onClick={onClose} aria-hidden />
+      <div
+        ref={dialogRef}
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby={titleId}
+        tabIndex={-1}
+        className="relative flex h-full w-full flex-col overflow-hidden bg-surface sm:h-auto sm:max-h-[90dvh] sm:max-w-5xl sm:rounded-panel"
+      >
         {/* Header */}
-        <div className="px-6 py-4 border-b border-slate-200 flex items-center justify-between bg-slate-50/80 rounded-t-xl">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-lg bg-indigo-50 border border-indigo-200 text-indigo-600 flex items-center justify-center font-bold">
-              <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+        <div className="flex items-center justify-between gap-3 border-b border-rule bg-canvas px-4 py-3 sm:px-6 sm:py-4">
+          <div className="flex min-w-0 items-center gap-3">
+            <div className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-control border border-rule bg-accent-soft font-bold text-accent sm:flex">
+              <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
               </svg>
             </div>
-            <div>
-              <h2 className="text-lg font-bold text-slate-900">Document Redline & Revision Diff</h2>
-              <p className="text-xs text-slate-500">
+            <div className="min-w-0">
+              <h2 id={titleId} className="text-base font-semibold text-ink sm:text-lg">Document Redline & Revision Diff</h2>
+              <p className="hidden text-xs text-muted sm:block">
                 Compare rich-text changes, edits, and word additions/deletions across approval stages
               </p>
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="text-slate-400 hover:text-slate-600 p-2 rounded-lg hover:bg-slate-200/60 transition-colors"
+            aria-label="Close"
+            className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface hover:text-ink sm:min-h-9 sm:min-w-9"
           >
-            <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+            <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
               <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M6 18L18 6M6 6l12 12" />
             </svg>
           </button>
         </div>
 
         {/* Toolbar & Version Selector */}
-        <div className="px-6 py-3 border-b border-slate-200 bg-white flex flex-wrap items-center justify-between gap-4">
-          <div className="flex items-center gap-3 flex-wrap text-sm">
+        <div className="flex flex-wrap items-center justify-between gap-4 border-b border-rule bg-surface px-4 py-3 sm:px-6">
+          <div className="flex flex-wrap items-center gap-3 text-sm">
             <div className="flex items-center gap-2">
-              <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Base:</label>
+              <label htmlFor={`${titleId}-from`} className={labelClass}>Base:</label>
               <select
+                id={`${titleId}-from`}
                 value={fromVer}
                 onChange={(e) => setFromVer(Number(e.target.value))}
-                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className={selectClass}
               >
                 <option value={0}>v0 (Initial Template)</option>
                 {versions.map((v) => (
@@ -129,14 +153,15 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
               </select>
             </div>
 
-            <span className="text-slate-400 font-bold">→</span>
+            <span className="font-bold text-muted" aria-hidden="true">→</span>
 
             <div className="flex items-center gap-2">
-              <label className="text-xs font-semibold uppercase tracking-wider text-slate-500">Compare with:</label>
+              <label htmlFor={`${titleId}-to`} className={labelClass}>Compare with:</label>
               <select
+                id={`${titleId}-to`}
                 value={toVer}
                 onChange={(e) => setToVer(Number(e.target.value))}
-                className="rounded-lg border border-slate-300 px-2.5 py-1.5 text-xs font-medium text-slate-800 bg-slate-50 focus:bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500"
+                className={selectClass}
               >
                 {versions.map((v) => (
                   <option key={`to-${v.version_number}`} value={v.version_number}>
@@ -148,13 +173,13 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
 
             {/* Stat Badges */}
             {diffResult?.stats && (
-              <div className="flex items-center gap-2 ml-2">
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800 border border-emerald-200">
-                  <span className="text-emerald-600 font-bold">+</span>
+              <div className="ml-2 flex items-center gap-2">
+                <span className="inline-flex items-center gap-1 rounded-full bg-status-approved-bg px-2.5 py-0.5 text-xs font-semibold text-status-approved">
+                  <span className="font-bold">+</span>
                   {diffResult.stats.additions} added
                 </span>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-rose-100 text-rose-800 border border-rose-200">
-                  <span className="text-rose-600 font-bold">−</span>
+                <span className="inline-flex items-center gap-1 rounded-full bg-status-overdue-bg px-2.5 py-0.5 text-xs font-semibold text-status-overdue">
+                  <span className="font-bold">−</span>
                   {diffResult.stats.deletions} removed
                 </span>
               </div>
@@ -162,24 +187,20 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
           </div>
 
           {/* View Mode Switcher */}
-          <div className="flex items-center bg-slate-100 p-1 rounded-lg border border-slate-200">
+          <div className="flex items-center rounded-control border border-rule bg-canvas p-1">
             <button
+              type="button"
+              aria-pressed={viewMode === 'inline'}
               onClick={() => setViewMode('inline')}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
-                viewMode === 'inline'
-                  ? 'bg-white text-indigo-700 shadow-sm font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={modeClass(viewMode === 'inline')}
             >
               Inline Redline
             </button>
             <button
+              type="button"
+              aria-pressed={viewMode === 'split'}
               onClick={() => setViewMode('split')}
-              className={`px-3 py-1 text-xs font-medium rounded-md transition-all ${
-                viewMode === 'split'
-                  ? 'bg-white text-indigo-700 shadow-sm font-semibold'
-                  : 'text-slate-600 hover:text-slate-900'
-              }`}
+              className={modeClass(viewMode === 'split')}
             >
               Side-by-Side (Split)
             </button>
@@ -187,18 +208,18 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
         </div>
 
         {/* Diff Content Body */}
-        <div className="flex-1 overflow-y-auto p-6 bg-slate-50/50">
+        <div className="min-h-0 flex-1 overflow-y-auto bg-canvas p-4 sm:p-6">
           {loading && (
-            <div className="flex items-center justify-center py-20 text-slate-500 gap-3">
-              <div className="w-5 h-5 border-2 border-indigo-600 border-t-transparent rounded-full animate-spin"></div>
+            <div role="status" className="flex items-center justify-center gap-3 py-20 text-muted">
+              <div className="h-5 w-5 animate-spin rounded-full border-2 border-accent border-t-transparent"></div>
               <span className="text-sm font-medium">Computing revision diff...</span>
             </div>
           )}
 
           {error && (
-            <div className="p-4 rounded-lg bg-rose-50 border border-rose-200 text-rose-700 text-sm">
+            <div role="alert" className="rounded-control border border-status-overdue bg-status-overdue-bg p-4 text-sm text-status-overdue">
               <p className="font-semibold">Unable to compare versions</p>
-              <p className="text-xs mt-1 text-rose-600">{error}</p>
+              <p className="mt-1 text-xs">{error}</p>
             </div>
           )}
 
@@ -206,26 +227,26 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
             <div>
               {/* Identical check */}
               {diffResult.stats.changes === 0 ? (
-                <div className="p-8 text-center bg-white rounded-xl border border-slate-200 shadow-sm">
-                  <div className="w-12 h-12 bg-slate-100 rounded-full flex items-center justify-center mx-auto text-slate-400 mb-3">
-                    <svg className="w-6 h-6" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                <div className="rounded-panel border border-rule bg-surface p-8 text-center">
+                  <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-full bg-canvas text-muted">
+                    <svg className="h-6 w-6" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                     </svg>
                   </div>
-                  <h4 className="text-sm font-semibold text-slate-800">No Differences Detected</h4>
-                  <p className="text-xs text-slate-500 mt-1">
+                  <h3 className="text-sm font-semibold text-ink">No Differences Detected</h3>
+                  <p className="mt-1 text-xs text-muted">
                     Version {diffResult.fromVersion} and Version {diffResult.toVersion} have identical text content.
                   </p>
                 </div>
               ) : viewMode === 'inline' ? (
                 /* Inline Word-level Redline View */
-                <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-6 text-sm leading-relaxed whitespace-pre-wrap font-mono">
+                <div className="overflow-x-auto whitespace-pre-wrap rounded-panel border border-rule bg-surface p-4 font-mono text-sm leading-relaxed sm:p-6">
                   {diffResult.wordDiff.map((chunk, idx) => {
                     if (chunk.type === 'added') {
                       return (
                         <ins
                           key={idx}
-                          className="bg-emerald-100 text-emerald-900 border-b-2 border-emerald-500 no-underline px-1 py-0.5 rounded font-semibold"
+                          className="rounded border-b-2 border-status-approved bg-status-approved-bg px-1 py-0.5 font-semibold text-status-approved no-underline"
                           title={`Added in v${diffResult.toVersion}`}
                         >
                           {chunk.text}
@@ -236,82 +257,84 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
                       return (
                         <del
                           key={idx}
-                          className="bg-rose-100 text-rose-900 line-through border-b-2 border-rose-500 px-1 py-0.5 rounded opacity-80"
+                          className="rounded border-b-2 border-status-overdue bg-status-overdue-bg px-1 py-0.5 text-status-overdue line-through"
                           title={`Removed from v${diffResult.fromVersion}`}
                         >
                           {chunk.text}
                         </del>
                       );
                     }
-                    return <span key={idx} className="text-slate-800">{chunk.text}</span>;
+                    return <span key={idx} className="text-ink">{chunk.text}</span>;
                   })}
                 </div>
               ) : (
                 /* Side-by-Side (Split) Line Diff View */
-                <div className="grid grid-cols-2 gap-4">
-                  {/* Left Column: Version From */}
-                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
-                    <div className="px-4 py-2 bg-slate-100/80 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-700">
-                      <span>Base: v{diffResult.fromVersion}</span>
-                      <span className="text-slate-500 font-normal">{diffResult.fromAuthor}</span>
-                    </div>
-                    <div className="p-4 overflow-x-auto text-xs font-mono space-y-1">
-                      {diffResult.lineDiff.map((item, idx) => {
-                        if (item.type === 'added') {
+                <div className="overflow-x-auto">
+                  <div className="grid min-w-[40rem] grid-cols-2 gap-4">
+                    {/* Left Column: Version From */}
+                    <div className="flex flex-col overflow-hidden rounded-panel border border-rule bg-surface">
+                      <div className="flex items-center justify-between border-b border-rule bg-canvas px-4 py-2 text-xs font-semibold text-ink">
+                        <span>Base: v{diffResult.fromVersion}</span>
+                        <span className="font-normal text-muted">{diffResult.fromAuthor}</span>
+                      </div>
+                      <div className="space-y-1 overflow-x-auto p-4 font-mono text-xs">
+                        {diffResult.lineDiff.map((item, idx) => {
+                          if (item.type === 'added') {
+                            return (
+                              <div key={idx} className="select-none italic text-muted">
+                                &nbsp;
+                              </div>
+                            );
+                          }
+                          if (item.type === 'removed') {
+                            return (
+                              <div key={idx} className="flex gap-3 rounded border border-status-overdue bg-status-overdue-bg px-2 py-0.5 text-status-overdue">
+                                <span className="w-6 select-none text-right">{item.lineNumA}</span>
+                                <span className="line-through">{item.line || ' '}</span>
+                              </div>
+                            );
+                          }
                           return (
-                            <div key={idx} className="text-slate-300 italic select-none">
-                              &nbsp;
+                            <div key={idx} className="flex gap-3 px-2 py-0.5 text-ink">
+                              <span className="w-6 select-none text-right text-muted">{item.lineNumA}</span>
+                              <span>{item.line || ' '}</span>
                             </div>
                           );
-                        }
-                        if (item.type === 'removed') {
-                          return (
-                            <div key={idx} className="bg-rose-50 text-rose-900 px-2 py-0.5 rounded border border-rose-200 flex gap-3">
-                              <span className="text-rose-400 select-none w-6 text-right">{item.lineNumA}</span>
-                              <span className="line-through">{item.line || ' '}</span>
-                            </div>
-                          );
-                        }
-                        return (
-                          <div key={idx} className="text-slate-800 px-2 py-0.5 flex gap-3">
-                            <span className="text-slate-400 select-none w-6 text-right">{item.lineNumA}</span>
-                            <span>{item.line || ' '}</span>
-                          </div>
-                        );
-                      })}
+                        })}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Right Column: Version To */}
-                  <div className="bg-white rounded-xl border border-slate-200 shadow-sm flex flex-col overflow-hidden">
-                    <div className="px-4 py-2 bg-slate-100/80 border-b border-slate-200 flex items-center justify-between text-xs font-semibold text-slate-700">
-                      <span>Compared: v{diffResult.toVersion}</span>
-                      <span className="text-slate-500 font-normal">{diffResult.toAuthor}</span>
-                    </div>
-                    <div className="p-4 overflow-x-auto text-xs font-mono space-y-1">
-                      {diffResult.lineDiff.map((item, idx) => {
-                        if (item.type === 'removed') {
+                    {/* Right Column: Version To */}
+                    <div className="flex flex-col overflow-hidden rounded-panel border border-rule bg-surface">
+                      <div className="flex items-center justify-between border-b border-rule bg-canvas px-4 py-2 text-xs font-semibold text-ink">
+                        <span>Compared: v{diffResult.toVersion}</span>
+                        <span className="font-normal text-muted">{diffResult.toAuthor}</span>
+                      </div>
+                      <div className="space-y-1 overflow-x-auto p-4 font-mono text-xs">
+                        {diffResult.lineDiff.map((item, idx) => {
+                          if (item.type === 'removed') {
+                            return (
+                              <div key={idx} className="select-none italic text-muted">
+                                &nbsp;
+                              </div>
+                            );
+                          }
+                          if (item.type === 'added') {
+                            return (
+                              <div key={idx} className="flex gap-3 rounded border border-status-approved bg-status-approved-bg px-2 py-0.5 text-status-approved">
+                                <span className="w-6 select-none text-right">{item.lineNumB}</span>
+                                <span className="font-semibold">{item.line || ' '}</span>
+                              </div>
+                            );
+                          }
                           return (
-                            <div key={idx} className="text-slate-300 italic select-none">
-                              &nbsp;
+                            <div key={idx} className="flex gap-3 px-2 py-0.5 text-ink">
+                              <span className="w-6 select-none text-right text-muted">{item.lineNumB}</span>
+                              <span>{item.line || ' '}</span>
                             </div>
                           );
-                        }
-                        if (item.type === 'added') {
-                          return (
-                            <div key={idx} className="bg-emerald-50 text-emerald-900 px-2 py-0.5 rounded border border-emerald-200 flex gap-3">
-                              <span className="text-emerald-500 select-none w-6 text-right">{item.lineNumB}</span>
-                              <span className="font-semibold">{item.line || ' '}</span>
-                            </div>
-                          );
-                        }
-                        return (
-                          <div key={idx} className="text-slate-800 px-2 py-0.5 flex gap-3">
-                            <span className="text-slate-400 select-none w-6 text-right">{item.lineNumB}</span>
-                            <span>{item.line || ' '}</span>
-                          </div>
-                        );
-                      })}
+                        })}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -321,20 +344,21 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
         </div>
 
         {/* Footer */}
-        <div className="px-6 py-3 border-t border-slate-200 bg-slate-50 rounded-b-xl flex items-center justify-between text-xs text-slate-500">
-          <div className="flex items-center gap-4">
+        <div className="flex items-center justify-between gap-3 border-t border-rule bg-canvas px-4 py-3 pb-safe text-xs text-muted sm:px-6">
+          <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-emerald-500"></span>
+              <span className="h-2.5 w-2.5 rounded-full bg-status-approved"></span>
               Additions (Green)
             </span>
             <span className="inline-flex items-center gap-1.5">
-              <span className="w-2.5 h-2.5 rounded-full bg-rose-500"></span>
+              <span className="h-2.5 w-2.5 rounded-full bg-status-overdue"></span>
               Deletions (Red Strikethrough)
             </span>
           </div>
           <button
+            type="button"
             onClick={onClose}
-            className="px-4 py-1.5 rounded-lg border border-slate-300 font-medium text-slate-700 bg-white hover:bg-slate-50 transition-colors"
+            className="min-h-11 shrink-0 rounded-control border border-rule bg-surface px-4 font-medium text-ink transition-colors hover:bg-canvas sm:min-h-9"
           >
             Close
           </button>

@@ -59,9 +59,9 @@ export function OnlineEditor({ config, onError }: OnlineEditorProps) {
   }, [config.document.key]);
 
   return (
-    <div className="flex h-full flex-col rounded border border-gray-200 bg-white">
-      <div className="border-b px-4 py-2">
-        <span className="text-sm font-medium">Editing: {config.document.title}</span>
+    <div className="flex h-full flex-col rounded-panel border border-rule bg-surface">
+      <div className="flex gap-1 overflow-x-auto border-b border-rule p-2">
+        <span className="px-2 text-sm font-medium text-ink">Editing: {config.document.title}</span>
       </div>
       <div id={containerId} className="flex-1" />
     </div>

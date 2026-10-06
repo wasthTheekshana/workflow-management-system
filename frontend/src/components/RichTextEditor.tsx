@@ -32,14 +32,15 @@ export function RichTextEditor({ title, initialContent, editable, saving, onSave
   }
 
   return (
-    <div className="flex h-full flex-col rounded border border-gray-200 bg-white">
-      <div className="flex items-center justify-between border-b px-4 py-2">
-        <span className="text-sm font-medium">{editable ? 'Editing' : 'Viewing'}: {title}</span>
+    <div className="flex h-full flex-col rounded-panel border border-rule bg-surface">
+      <div className="flex items-center justify-between gap-1 overflow-x-auto border-b border-rule p-2">
+        <span className="px-2 text-sm font-medium text-ink">{editable ? 'Editing' : 'Viewing'}: {title}</span>
         {editable && onSave && (
           <button
+            type="button"
             onClick={() => onSave(editor.getJSON())}
             disabled={saving}
-            className="rounded bg-blue-600 px-3 py-1 text-sm text-white hover:bg-blue-700"
+            className="min-h-11 min-w-11 shrink-0 rounded-control bg-accent px-3 text-sm font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-8 sm:min-w-8"
           >
             {saving ? 'Saving...' : 'Save'}
           </button>

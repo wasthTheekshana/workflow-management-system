@@ -63,7 +63,7 @@ export function DocumentPanel({
   if (format === 'richtext') {
     if (!richText) return null;
     return (
-      <div className="overflow-x-auto rounded-panel border border-rule bg-surface">
+      <div className="overflow-x-auto">
         <RichTextEditor
           title={title}
           initialContent={richText.content}
@@ -88,7 +88,7 @@ export function DocumentPanel({
   }
 
   return (
-    <div className="overflow-x-auto rounded-panel border border-rule bg-surface">
+    <div className="overflow-x-auto">
       <OnlineEditor config={config} onError={onError ?? (() => {})} />
     </div>
   );

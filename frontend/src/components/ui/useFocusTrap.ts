@@ -3,9 +3,12 @@ import { RefObject, useEffect, useRef } from 'react';
 const FOCUSABLE =
   'a[href],button:not([disabled]),input:not([disabled]),select:not([disabled]),textarea:not([disabled]),[tabindex]:not([tabindex="-1"])';
 
+const stack: symbol[] = [];
+
 export function useFocusTrap(active: boolean, containerRef: RefObject<HTMLElement>, onEscape: () => void) {
   const escapeRef = useRef(onEscape);
   escapeRef.current = onEscape;
+  const trapIdRef = useRef<symbol>();
 
   useEffect(() => {
     if (!active) return;
@@ -14,7 +17,12 @@ export function useFocusTrap(active: boolean, containerRef: RefObject<HTMLElemen
     const items = () => Array.from(node?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? []);
     (items()[0] ?? node)?.focus();
 
+    const trapId = Symbol('trap');
+    trapIdRef.current = trapId;
+    stack.push(trapId);
+
     function onKey(e: KeyboardEvent) {
+      if (stack[stack.length - 1] !== trapId) return;
       if (e.key === 'Escape') {
         e.stopPropagation();
         escapeRef.current();
@@ -34,12 +42,21 @@ export function useFocusTrap(active: boolean, containerRef: RefObject<HTMLElemen
       }
     }
 
-    const prevOverflow = document.body.style.overflow;
-    document.body.style.overflow = 'hidden';
+    const isFirstTrap = stack.length === 1;
+    const prevOverflow = isFirstTrap ? document.body.style.overflow : null;
+    if (isFirstTrap) {
+      document.body.style.overflow = 'hidden';
+    }
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
-      document.body.style.overflow = prevOverflow;
+      const index = stack.indexOf(trapId);
+      if (index !== -1) {
+        stack.splice(index, 1);
+      }
+      if (isFirstTrap) {
+        document.body.style.overflow = prevOverflow ?? '';
+      }
       previous?.focus();
     };
   }, [active, containerRef]);

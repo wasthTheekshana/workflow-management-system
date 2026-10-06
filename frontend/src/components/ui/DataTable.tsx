@@ -19,12 +19,14 @@ interface DataTableProps<T> {
 
 const align = { left: 'text-left', right: 'text-right', center: 'text-center' };
 
+// Note: Interactive controls inside cells (buttons, links, inputs) must call stopPropagation on click if they should not trigger onRowClick.
 export function DataTable<T>({ columns, rows, rowKey, onRowClick, empty }: DataTableProps<T>) {
   if (rows.length === 0) return <>{empty}</>;
   const primary = columns.find((c) => c.primary) ?? columns[0];
   const secondary = columns.filter((c) => c !== primary && !c.hideOnMobile);
 
   const handleRowKeyDown = (row: T, e: React.KeyboardEvent<HTMLElement>) => {
+    if (e.target !== e.currentTarget) return;
     if (e.key === 'Enter' || e.key === ' ') {
       if (e.key === ' ') {
         e.preventDefault();

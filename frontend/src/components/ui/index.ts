@@ -5,3 +5,7 @@ export * from './PageHeader';
 export * from './EmptyState';
 export * from './Spinner';
 export * from './fields';
+export * from './Sheet';
+export * from './Tabs';
+export * from './DataTable';
+export * from './useFocusTrap';

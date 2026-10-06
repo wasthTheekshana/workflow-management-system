@@ -465,7 +465,7 @@ export function AdminInstancesPage() {
             ? `Reassign Instance WF-${String(reassigningInstance.ticket_number).padStart(6, '0')}`
             : 'Reassign Instance'
         }
-        onClose={closeReassignModal}
+        onClose={() => { if (!reassignMutation.isPending) closeReassignModal(); }}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={closeReassignModal} disabled={reassignMutation.isPending}>
@@ -520,7 +520,7 @@ export function AdminInstancesPage() {
             ? `Cancel Instance WF-${String(cancellingInstance.ticket_number).padStart(6, '0')}`
             : 'Cancel Instance'
         }
-        onClose={closeCancelModal}
+        onClose={() => { if (!cancelMutation.isPending) closeCancelModal(); }}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={closeCancelModal} disabled={cancelMutation.isPending}>

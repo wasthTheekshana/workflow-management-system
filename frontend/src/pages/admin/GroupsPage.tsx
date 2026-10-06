@@ -160,10 +160,10 @@ export function GroupsPage() {
       <Sheet
         open={createOpen}
         title="Create group"
-        onClose={() => setCreateOpen(false)}
+        onClose={() => { setCreateOpen(false); setError(null); }}
         footer={
           <>
-            <Button type="button" variant="secondary" onClick={() => setCreateOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => { setCreateOpen(false); setError(null); }}>
               Cancel
             </Button>
             <Button type="submit" form="create-group-form" loading={createMutation.isPending}>

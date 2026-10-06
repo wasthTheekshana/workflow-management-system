@@ -68,10 +68,10 @@ export function UsersPage() {
       <Sheet
         open={sheetOpen}
         title="Add user"
-        onClose={() => setSheetOpen(false)}
+        onClose={() => { setSheetOpen(false); setError(null); }}
         footer={
           <>
-            <Button type="button" variant="secondary" onClick={() => setSheetOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => { setSheetOpen(false); setError(null); }}>
               Cancel
             </Button>
             <Button type="submit" form="create-user-form" loading={createMutation.isPending}>
@@ -90,7 +90,7 @@ export function UsersPage() {
           <Field label="Password">
             <Input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
-          <label className="mb-4 flex items-center gap-2">
+          <label className="mb-4 flex min-h-11 items-center gap-2 sm:min-h-0">
             <input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} />
             Admin
           </label>

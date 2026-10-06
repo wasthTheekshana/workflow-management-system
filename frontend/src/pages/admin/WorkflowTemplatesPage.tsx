@@ -73,10 +73,10 @@ export function WorkflowTemplatesPage() {
       <Sheet
         open={sheetOpen}
         title="Create workflow template"
-        onClose={() => setSheetOpen(false)}
+        onClose={() => { setSheetOpen(false); setError(null); }}
         footer={
           <>
-            <Button type="button" variant="secondary" onClick={() => setSheetOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => { setSheetOpen(false); setError(null); }}>
               Cancel
             </Button>
             <Button type="submit" form="create-workflow-template-form" loading={createMutation.isPending}>

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { VisibleUser } from '../api/users';
 import { VisibleGroup } from '../api/groups';
 import { Button, Field, Input, Select } from './ui';
@@ -36,6 +36,7 @@ export function StageBuilder({
 }: StageBuilderProps) {
   // Index of the stage whose controls are expanded on phones (no stable ids exist, so index-keyed).
   const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const uid = useId();
 
   // Invalid events fire once per invalid control in tree order; collect the lowest stage index of the burst,
   // then open that stage and surface the native message on its first invalid control.
@@ -75,7 +76,7 @@ export function StageBuilder({
     const index = revealInvalid.current;
     if (index === null) return;
     revealInvalid.current = null;
-    const control = document.getElementById(`stage-${index}-controls`)?.querySelector<HTMLElement>(':invalid');
+    const control = document.getElementById(`${uid}-stage-${index}-controls`)?.querySelector<HTMLElement>(':invalid');
     if (control) {
       revealing.current = true;
       try {
@@ -86,6 +87,12 @@ export function StageBuilder({
       }
     }
   }, [revealTick]);
+
+  function handleAdd() {
+    // Open the new stage so it is ready to fill in on phones.
+    setOpenIndex(stageRows.length);
+    onAddRow();
+  }
 
   function handleRemove(index: number) {
     setOpenIndex((current) => {
@@ -131,7 +138,7 @@ export function StageBuilder({
                   variant="secondary"
                   className="sm:hidden"
                   aria-expanded={open}
-                  aria-controls={`stage-${index}-controls`}
+                  aria-controls={`${uid}-stage-${index}-controls`}
                   onClick={() => setOpenIndex(open ? null : index)}
                 >
                   {open ? 'Done' : 'Edit'}
@@ -144,7 +151,7 @@ export function StageBuilder({
               </div>
             </div>
 
-            <div id={`stage-${index}-controls`} className={`mt-3 ${open ? 'block' : 'hidden sm:block'}`}>
+            <div id={`${uid}-stage-${index}-controls`} className={`mt-3 ${open ? 'block' : 'hidden sm:block'}`}>
               <Field label={`Stage ${index + 1} name`}>
                 <Input
                   type="text"
@@ -157,7 +164,7 @@ export function StageBuilder({
                 <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
                   <input
                     type="radio"
-                    name={`stage-${index}-assignee-type`}
+                    name={`${uid}-stage-${index}-assignee-type`}
                     checked={row.assigneeType === 'user'}
                     onChange={() => onUpdateRow(index, { assigneeType: 'user', assigneeId: '', assigneeGroupLevel: null })}
                   />
@@ -166,7 +173,7 @@ export function StageBuilder({
                 <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
                   <input
                     type="radio"
-                    name={`stage-${index}-assignee-type`}
+                    name={`${uid}-stage-${index}-assignee-type`}
                     checked={row.assigneeType === 'group'}
                     onChange={() => onUpdateRow(index, { assigneeType: 'group', assigneeId: '', assigneeGroupLevel: null })}
                   />
@@ -225,7 +232,7 @@ export function StageBuilder({
           </div>
         );
       })}
-      <Button type="button" variant="secondary" onClick={onAddRow}>
+      <Button type="button" variant="secondary" onClick={handleAdd}>
         + Add stage
       </Button>
     </div>

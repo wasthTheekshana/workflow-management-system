@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -29,6 +29,7 @@ export function NewInstancePage() {
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
   const [attempted, setAttempted] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   // "Use an existing document type" mode
   const [documentTypeId, setDocumentTypeId] = useState('');
@@ -159,6 +160,13 @@ export function NewInstancePage() {
     );
   }
 
+  // The sticky action bar can cover the error banner on phones, so bring it into view when it appears.
+  useEffect(() => {
+    if (!error) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    errorRef.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  }, [error]);
+
   const radioLabel = 'flex min-h-11 items-center gap-2 sm:min-h-9';
 
   return (
@@ -188,7 +196,7 @@ export function NewInstancePage() {
         </div>
       )}
       {error && (
-        <div className="mb-3 max-w-2xl">
+        <div ref={errorRef} className="mb-3 max-w-2xl">
           <InlineError>{error}</InlineError>
         </div>
       )}
@@ -251,7 +259,7 @@ export function NewInstancePage() {
                     }
                   />
                   {attempted && !stagesValid(stageRows) && (
-                    <p className="mt-2 text-sm text-status-overdue">{stagesMessage}</p>
+                    <p role="alert" className="mt-2 text-sm text-status-overdue">{stagesMessage}</p>
                   )}
                 </>
               ) : (
@@ -321,7 +329,7 @@ export function NewInstancePage() {
                 }
               />
               {attempted && !stagesValid(ownStageRows) && (
-                <p className="mt-2 text-sm text-status-overdue">{stagesMessage}</p>
+                <p role="alert" className="mt-2 text-sm text-status-overdue">{stagesMessage}</p>
               )}
             </>
           )}
@@ -364,7 +372,7 @@ export function NewInstancePage() {
 
         <div className="sticky bottom-0 -mx-4 mt-4 flex max-w-2xl gap-2 border-t border-rule bg-surface px-4 py-3 pb-safe sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
           {step > 1 && (
-            <Button type="button" variant="secondary" onClick={() => goTo((step - 1) as 1 | 2)}>
+            <Button type="button" variant="secondary" disabled={isSubmitting} onClick={() => goTo((step - 1) as 1 | 2)}>
               Back
             </Button>
           )}

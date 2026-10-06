@@ -58,7 +58,7 @@ export function ProfilePage() {
         <Panel title="Display name">
           <form onSubmit={handleNameSubmit}>
             {nameMessage && (
-              <div className="mb-4 rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">{nameMessage}</div>
+              <div role="status" className="mb-4 rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">{nameMessage}</div>
             )}
             {nameError && <div className="mb-4"><InlineError>{nameError}</InlineError></div>}
             <Field label="Name">
@@ -73,7 +73,7 @@ export function ProfilePage() {
         <Panel title="Change password">
           <form onSubmit={handlePasswordSubmit}>
             {passwordMessage && (
-              <div className="mb-4 rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">{passwordMessage}</div>
+              <div role="status" className="mb-4 rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">{passwordMessage}</div>
             )}
             {passwordError && <div className="mb-4"><InlineError>{passwordError}</InlineError></div>}
             <Field label="New password">

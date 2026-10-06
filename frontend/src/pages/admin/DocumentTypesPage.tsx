@@ -174,10 +174,10 @@ export function DocumentTypesPage() {
       <Sheet
         open={sheetOpen}
         title="Add document type"
-        onClose={() => setSheetOpen(false)}
+        onClose={() => { setSheetOpen(false); setError(null); }}
         footer={
           <>
-            <Button type="button" variant="secondary" onClick={() => setSheetOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => { setSheetOpen(false); setError(null); }}>
               Cancel
             </Button>
             <Button type="submit" form="create-document-type-form" loading={createMutation.isPending}>
@@ -202,11 +202,11 @@ export function DocumentTypesPage() {
           </Field>
           <fieldset className="mb-4 space-y-2">
             <legend className="mb-1 font-medium text-ink">Workflow</legend>
-            <label className="flex items-center gap-2">
+            <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
               <input type="radio" checked={workflowMode === 'predefined'} onChange={() => setWorkflowMode('predefined')} />
               Predefined workflow
             </label>
-            <label className="flex items-center gap-2">
+            <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
               <input type="radio" checked={workflowMode === 'adhoc'} onChange={() => setWorkflowMode('adhoc')} />
               Users define the workflow when they start it
             </label>

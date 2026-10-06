@@ -11,7 +11,7 @@ function TaskCard({ task }: { task: TaskListItem }) {
   return (
     <Link
       to={`/instances/${task.id}`}
-      className={`block rounded-panel border border-l-4 border-rule bg-surface p-4 transition-colors hover:border-accent ${edge}`}
+      className={`block rounded-panel border border-l-4 border-rule bg-surface p-4 transition-colors hover:border-y-accent hover:border-r-accent ${edge}`}
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 break-words font-medium text-ink">
@@ -21,7 +21,7 @@ function TaskCard({ task }: { task: TaskListItem }) {
       </div>
       <div className="mt-2 flex flex-wrap items-center gap-2 text-muted">
         <span>{task.currentStage ? task.currentStage.name : 'No active stage'}</span>
-        <Badge tone={statusTone(task.status)}>{task.status.replace('_', ' ')}</Badge>
+        <Badge tone={statusTone(task.status)}>{task.status.replace(/_/g, ' ')}</Badge>
         {task.currentStage?.consensus_type === 'all' && <Badge tone="consensus">All must approve</Badge>}
         {task.currentStage?.consensus_type === 'any' && <Badge tone="consensus">Any can approve</Badge>}
         {task.has_approved && <Badge tone="approved">You approved</Badge>}

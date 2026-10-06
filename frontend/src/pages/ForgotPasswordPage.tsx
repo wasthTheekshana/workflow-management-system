@@ -35,7 +35,7 @@ export function ForgotPasswordPage() {
       }
     >
       {message ? (
-        <div className="rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">{message}</div>
+        <div role="status" className="rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">{message}</div>
       ) : (
         <form onSubmit={handleSubmit}>
           {error && <div className="mb-4"><InlineError>{error}</InlineError></div>}

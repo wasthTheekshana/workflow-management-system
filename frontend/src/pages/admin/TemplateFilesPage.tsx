@@ -72,10 +72,10 @@ export function TemplateFilesPage() {
       <Sheet
         open={sheetOpen}
         title="Create template file"
-        onClose={() => setSheetOpen(false)}
+        onClose={() => { setSheetOpen(false); setError(null); }}
         footer={
           <>
-            <Button type="button" variant="secondary" onClick={() => setSheetOpen(false)}>
+            <Button type="button" variant="secondary" onClick={() => { setSheetOpen(false); setError(null); }}>
               Cancel
             </Button>
             <Button type="submit" form="create-template-file-form" loading={createMutation.isPending}>
@@ -90,11 +90,11 @@ export function TemplateFilesPage() {
           </Field>
           <fieldset className="mb-4 space-y-2">
             <legend className="mb-1 font-medium text-ink">Format</legend>
-            <label className="flex items-center gap-2">
+            <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
               <input type="radio" name="contentFormat" checked={contentFormat === 'docx'} onChange={() => setContentFormat('docx')} />
               Word document (.docx)
             </label>
-            <label className="flex items-center gap-2">
+            <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
               <input type="radio" name="contentFormat" checked={contentFormat === 'richtext'} onChange={() => setContentFormat('richtext')} />
               Rich text
             </label>

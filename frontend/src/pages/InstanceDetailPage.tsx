@@ -692,7 +692,7 @@ export function InstanceDetailPage() {
             </Panel>
           </div>
 
-          <div {...panel('activity', true)} className={`flex min-w-0 flex-col gap-5 ${show('activity')}`}>
+          <div {...panel('activity', true)} className={`flex min-w-0 flex-col gap-5 ${tab === 'activity' ? '' : 'hidden lg:flex'}`}>
             {instanceCommentsError instanceof ApiError && instanceCommentsError.status !== 403 && (
               <InlineError>Could not load comments.</InlineError>
             )}

@@ -1,7 +1,9 @@
 import { forwardRef, InputHTMLAttributes, ReactNode, SelectHTMLAttributes, TextareaHTMLAttributes, useId, cloneElement, isValidElement } from 'react';
 
-const control =
-  'block w-full min-h-11 rounded-control border bg-surface px-3 py-2 text-base text-ink placeholder:text-muted sm:min-h-9 sm:text-sm disabled:bg-canvas disabled:text-muted';
+const controlBase =
+  'block w-full rounded-control border bg-surface px-3 py-2 text-base text-ink placeholder:text-muted sm:text-sm disabled:bg-canvas disabled:text-muted';
+
+const inputSelectControl = `${controlBase} min-h-11 sm:min-h-9`;
 
 function ring(error?: boolean) {
   return error ? 'border-status-overdue' : 'border-rule';
@@ -9,21 +11,21 @@ function ring(error?: boolean) {
 
 export const Input = forwardRef<HTMLInputElement, InputHTMLAttributes<HTMLInputElement> & { invalid?: boolean }>(
   ({ invalid, className = '', ...rest }, ref) => (
-    <input ref={ref} aria-invalid={invalid || undefined} className={`${control} ${ring(invalid)} ${className}`} {...rest} />
+    <input ref={ref} aria-invalid={invalid || undefined} className={`${inputSelectControl} ${ring(invalid)} ${className}`} {...rest} />
   ),
 );
 Input.displayName = 'Input';
 
 export const Select = forwardRef<HTMLSelectElement, SelectHTMLAttributes<HTMLSelectElement> & { invalid?: boolean }>(
   ({ invalid, className = '', ...rest }, ref) => (
-    <select ref={ref} aria-invalid={invalid || undefined} className={`${control} ${ring(invalid)} ${className}`} {...rest} />
+    <select ref={ref} aria-invalid={invalid || undefined} className={`${inputSelectControl} ${ring(invalid)} ${className}`} {...rest} />
   ),
 );
 Select.displayName = 'Select';
 
 export const Textarea = forwardRef<HTMLTextAreaElement, TextareaHTMLAttributes<HTMLTextAreaElement> & { invalid?: boolean }>(
   ({ invalid, className = '', ...rest }, ref) => (
-    <textarea ref={ref} aria-invalid={invalid || undefined} className={`${control} min-h-24 ${ring(invalid)} ${className}`} {...rest} />
+    <textarea ref={ref} aria-invalid={invalid || undefined} className={`${controlBase} min-h-24 ${ring(invalid)} ${className}`} {...rest} />
   ),
 );
 Textarea.displayName = 'Textarea';

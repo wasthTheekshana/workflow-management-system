@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { VisibleUser } from '../api/users';
 import { VisibleGroup } from '../api/groups';
 import { Button, Field, Input, Select } from './ui';
@@ -37,6 +37,39 @@ export function StageBuilder({
   // Index of the stage whose controls are expanded on phones (no stable ids exist, so index-keyed).
   const [openIndex, setOpenIndex] = useState<number | null>(null);
 
+  // Invalid events fire once per invalid control in tree order; collect the lowest stage index of the burst,
+  // then open that stage and surface the native message on its first invalid control.
+  const pendingInvalid = useRef<number | null>(null);
+  const revealInvalid = useRef<number | null>(null);
+  const [revealTick, setRevealTick] = useState(0);
+
+  function handleInvalid(index: number) {
+    if (pendingInvalid.current !== null) {
+      pendingInvalid.current = Math.min(pendingInvalid.current, index);
+      return;
+    }
+    pendingInvalid.current = index;
+    setTimeout(() => {
+      const lowest = pendingInvalid.current;
+      pendingInvalid.current = null;
+      if (lowest === null) return;
+      revealInvalid.current = lowest;
+      setOpenIndex(lowest);
+      setRevealTick((t) => t + 1);
+    }, 0);
+  }
+
+  useEffect(() => {
+    const index = revealInvalid.current;
+    if (index === null) return;
+    revealInvalid.current = null;
+    const control = document.getElementById(`stage-${index}-controls`)?.querySelector<HTMLElement>(':invalid');
+    if (control) {
+      control.focus();
+      (control as HTMLInputElement).reportValidity?.();
+    }
+  }, [revealTick]);
+
   function handleRemove(index: number) {
     setOpenIndex((current) => {
       if (current === null || current === index) return null;
@@ -66,7 +99,7 @@ export function StageBuilder({
             key={index}
             className="rounded-panel border border-rule bg-surface p-4"
             // A required control hidden inside a collapsed stage would block submit silently on phones; open the stage instead.
-            onInvalidCapture={() => setOpenIndex(index)}
+            onInvalidCapture={() => handleInvalid(index)}
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">

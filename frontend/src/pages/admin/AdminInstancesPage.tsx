@@ -361,13 +361,13 @@ export function AdminInstancesPage() {
               </Button>
               <Button
                 type="button"
-                variant="ghost"
+                variant="danger-ghost"
                 onClick={(e) => {
                   e.stopPropagation();
                   openCancelModal(inst);
                 }}
               >
-                <span className="text-status-overdue">Cancel</span>
+                Cancel
               </Button>
             </>
           )}

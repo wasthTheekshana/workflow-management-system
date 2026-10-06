@@ -107,11 +107,11 @@ export function GroupDetailPage() {
                     </label>
                     <Button
                       type="button"
-                      variant="ghost"
+                      variant="danger-ghost"
                       onClick={() => removeMutation.mutate(member.id)}
                       disabled={removeMutation.isPending}
                     >
-                      <span className="text-status-overdue">Remove</span>
+                      Remove
                     </Button>
                   </div>
                 </li>

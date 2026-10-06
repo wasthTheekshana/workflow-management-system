@@ -28,7 +28,6 @@ export function statusTone(status: string): BadgeTone {
     case 'completed':
       return 'approved';
     case 'rejected':
-    case 'cancelled':
       return 'overdue';
     case 'in_progress':
       return 'progress';

@@ -137,8 +137,8 @@ export function StageBuilder({
                   {open ? 'Done' : 'Edit'}
                 </Button>
                 {stageRows.length > 1 && (
-                  <Button type="button" variant="ghost" onClick={() => handleRemove(index)}>
-                    <span className="text-status-overdue">Remove stage</span>
+                  <Button type="button" variant="danger-ghost" onClick={() => handleRemove(index)}>
+                    Remove stage
                   </Button>
                 )}
               </div>

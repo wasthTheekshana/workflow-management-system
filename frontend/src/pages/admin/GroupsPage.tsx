@@ -116,14 +116,14 @@ export function GroupsPage() {
           </Button>
           <Button
             type="button"
-            variant="ghost"
+            variant="danger-ghost"
             disabled={deleteMutation.isPending}
             onClick={(e) => {
               e.stopPropagation();
               setDeleting(g);
             }}
           >
-            <span className="text-status-overdue">Delete</span>
+            Delete
           </Button>
         </div>
       ),

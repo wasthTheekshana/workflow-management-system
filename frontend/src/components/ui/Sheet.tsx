@@ -1,4 +1,4 @@
-import { ReactNode, useRef } from 'react';
+import { ReactNode, useId, useRef } from 'react';
 import { useFocusTrap } from './useFocusTrap';
 import { Button } from './Button';
 
@@ -12,6 +12,7 @@ interface SheetProps {
 
 export function Sheet({ open, title, onClose, children, footer }: SheetProps) {
   const ref = useRef<HTMLDivElement>(null);
+  const titleId = useId();
   useFocusTrap(open, ref, onClose);
   if (!open) return null;
   return (
@@ -21,12 +22,12 @@ export function Sheet({ open, title, onClose, children, footer }: SheetProps) {
         ref={ref}
         role="dialog"
         aria-modal="true"
-        aria-label={title}
+        aria-labelledby={titleId}
         tabIndex={-1}
-        className="relative flex max-h-[90vh] w-full flex-col rounded-t-panel bg-surface sm:max-w-lg sm:rounded-panel"
+        className="relative flex max-h-[90dvh] w-full flex-col rounded-t-panel bg-surface sm:max-w-lg sm:rounded-panel"
       >
         <header className="border-b border-rule px-4 py-3">
-          <h2 className="text-base font-semibold">{title}</h2>
+          <h2 id={titleId} className="text-base font-semibold">{title}</h2>
         </header>
         <div className="overflow-y-auto px-4 py-4">{children}</div>
         {footer && (

@@ -137,8 +137,8 @@ export function DocumentTypesPage() {
               Edit
             </Button>
           )}
-          <Button type="button" variant="ghost" onClick={() => deleteMutation.mutate(dt.id)}>
-            <span className="text-status-overdue">Delete</span>
+          <Button type="button" variant="danger-ghost" onClick={() => deleteMutation.mutate(dt.id)}>
+            Delete
           </Button>
         </div>
       ),

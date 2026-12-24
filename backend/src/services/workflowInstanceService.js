@@ -6,6 +6,7 @@ const { assertAllowedUpload } = require('../utils/fileValidation');
 const { saveUploadedFile } = require('./fileStorageService');
 const { notifyStage, notifyUser } = require('./notificationService');
 const { listVisibleUsers, listVisibleGroups } = require('./visibilityService');
+const { saveOpenEdits } = require('./editSessionService');
 
 const ADHOC_ASSIGNEE_TYPES = ['user', 'group'];
 const ADHOC_DEFAULT_ALLOWED_ACTIONS = ['forward', 'send_back', 'reject'];
@@ -476,6 +477,10 @@ async function claimInstance(tenantId, userId, instanceId) {
 }
 
 async function unclaimInstance(tenantId, userId, instanceId, isAdmin = false) {
+  const { instance: current } = await getInstanceDetail(tenantId, instanceId);
+  if (current.claimed_by && (current.claimed_by === userId || isAdmin)) {
+    await saveOpenEdits(current);
+  }
   return withLockedInstance(tenantId, instanceId, async (trx, { instance, stage }) => {
 
     if (instance.status !== 'in_progress') {
@@ -538,13 +543,6 @@ function assertAcceptsVersionFrom(instance, stage, userId) {
   }
 }
 
-async function saveInstanceVersionBuffer(tenantId, instanceId, uploadedBy, buffer, extension) {
-  const relativePath = await saveUploadedFile(tenantId, buffer, extension);
-  return withLockedInstance(tenantId, instanceId, (trx) =>
-    insertNextVersion(trx, tenantId, instanceId, uploadedBy, { file_path: relativePath }),
-  );
-}
-
 async function addInstanceVersion(tenantId, userId, instanceId, file) {
   const { instance, documentType, stage } = await getInstanceDetail(tenantId, instanceId);
   assertAcceptsVersionFrom(instance, stage, userId);
@@ -554,6 +552,8 @@ async function addInstanceVersion(tenantId, userId, instanceId, file) {
 
   assertAllowedUpload(file, documentType.allowed_extensions, documentType.max_upload_size_bytes);
   const extension = file.originalname.split('.').pop().toLowerCase();
+  // Online edits typed before the upload become the version below it.
+  await saveOpenEdits(instance);
   // Stored before locking, so a slow upload never blocks other people; the
   // check is then repeated because the document may have moved on meanwhile.
   const relativePath = await saveUploadedFile(tenantId, file.buffer, extension);
@@ -700,7 +700,24 @@ async function advanceInstance(trx, { instance, documentType }, actorId, comment
   return updated;
 }
 
+async function mayDecide(stage, instance, userId, conn = db) {
+  if (stage.consensus_type === 'all' || stage.consensus_type === 'any') {
+    return isUserEligibleApprover(instance.tenant_id, stage, userId, conn);
+  }
+  return canAct(stage, instance, userId);
+}
+
+// Runs before the instance is locked, because the save itself needs the lock.
+// The action then repeats its own checks once it holds it.
+async function saveEditsBeforeDecision(tenantId, userId, instanceId) {
+  const { instance, stage } = await getInstanceDetail(tenantId, instanceId);
+  if (instance.status === 'in_progress' && (await mayDecide(stage, instance, userId))) {
+    await saveOpenEdits(instance);
+  }
+}
+
 async function forwardInstance(tenantId, userId, instanceId, comment, expectedStageOrder) {
+  await saveEditsBeforeDecision(tenantId, userId, instanceId);
   return withLockedInstance(tenantId, instanceId, async (trx, detail) => {
     const { instance, stage } = detail;
     if (instance.status !== 'in_progress') {
@@ -758,6 +775,7 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
 }
 
 async function sendBackInstance(tenantId, userId, instanceId, comment, targetStageOrder, expectedStageOrder) {
+  await saveEditsBeforeDecision(tenantId, userId, instanceId);
   return withLockedInstance(tenantId, instanceId, async (trx, { instance, documentType, stage }) => {
 
     if (instance.status !== 'in_progress') {
@@ -768,16 +786,8 @@ async function sendBackInstance(tenantId, userId, instanceId, comment, targetSta
       throw new AppError(400, 'The current stage does not allow sending back');
     }
 
-    const consensusType = stage.consensus_type || 'single';
-    if (consensusType === 'all' || consensusType === 'any') {
-      const eligible = await isUserEligibleApprover(tenantId, stage, userId, trx);
-      if (!eligible) {
-        throw new AppError(403, 'You are not authorized to act on this instance right now');
-      }
-    } else {
-      if (!canAct(stage, instance, userId)) {
-        throw new AppError(403, 'You are not authorized to act on this instance right now');
-      }
+    if (!(await mayDecide(stage, instance, userId, trx))) {
+      throw new AppError(403, 'You are not authorized to act on this instance right now');
     }
 
     if (instance.current_stage_order <= 1) {
@@ -847,6 +857,7 @@ async function sendBackInstance(tenantId, userId, instanceId, comment, targetSta
 }
 
 async function rejectInstance(tenantId, userId, instanceId, comment, expectedStageOrder) {
+  await saveEditsBeforeDecision(tenantId, userId, instanceId);
   return withLockedInstance(tenantId, instanceId, async (trx, { instance, documentType, stage }) => {
 
     if (instance.status !== 'in_progress') {
@@ -857,16 +868,8 @@ async function rejectInstance(tenantId, userId, instanceId, comment, expectedSta
       throw new AppError(400, 'The current stage does not allow rejecting');
     }
 
-    const consensusType = stage.consensus_type || 'single';
-    if (consensusType === 'all' || consensusType === 'any') {
-      const eligible = await isUserEligibleApprover(tenantId, stage, userId, trx);
-      if (!eligible) {
-        throw new AppError(403, 'You are not authorized to act on this instance right now');
-      }
-    } else {
-      if (!canAct(stage, instance, userId)) {
-        throw new AppError(403, 'You are not authorized to act on this instance right now');
-      }
+    if (!(await mayDecide(stage, instance, userId, trx))) {
+      throw new AppError(403, 'You are not authorized to act on this instance right now');
     }
 
     await trx('instance_stage_approvals')
@@ -967,6 +970,7 @@ async function resubmitInstance(tenantId, userId, instanceId) {
 }
 
 async function reassignInstance(tenantId, adminId, instanceId, targetUserId, comment) {
+  await saveOpenEdits((await getInstanceDetail(tenantId, instanceId)).instance);
   return withLockedInstance(tenantId, instanceId, async (trx, { instance, documentType, stage }) => {
 
     if (instance.status !== 'in_progress') {
@@ -1048,6 +1052,19 @@ async function cancelInstance(tenantId, userId, isAdmin, instanceId, comment) {
   });
 }
 
+async function releaseClaim(trx, instance, adminId, comment) {
+  await trx('workflow_instances').where({ tenant_id: instance.tenant_id, id: instance.id }).update({ claimed_by: null });
+  await trx('stage_actions').insert({
+    tenant_id: instance.tenant_id,
+    workflow_instance_id: instance.id,
+    action_type: 'unclaim',
+    from_stage_order: instance.current_stage_order,
+    to_stage_order: instance.current_stage_order,
+    actor_id: adminId,
+    comment,
+  });
+}
+
 // Keeps documents moving when someone leaves: what they had claimed returns
 // to its pool, and everyone-must-approve stages stop waiting for them.
 // Returns how many running documents only they could act on.
@@ -1075,16 +1092,7 @@ async function releaseWorkOfDeactivatedUser(tenantId, userId, adminId) {
       if (instance.status !== 'in_progress') return false;
 
       if (instance.claimed_by === userId) {
-        await trx('workflow_instances').where({ tenant_id: tenantId, id }).update({ claimed_by: null });
-        await trx('stage_actions').insert({
-          tenant_id: tenantId,
-          workflow_instance_id: id,
-          action_type: 'unclaim',
-          from_stage_order: instance.current_stage_order,
-          to_stage_order: instance.current_stage_order,
-          actor_id: adminId,
-          comment: 'Released because the user was deactivated',
-        });
+        await releaseClaim(trx, instance, adminId, 'Released because the user was deactivated');
         instance.claimed_by = null;
       }
 
@@ -1100,8 +1108,34 @@ async function releaseWorkOfDeactivatedUser(tenantId, userId, adminId) {
   return blockedInstanceCount;
 }
 
+// Returns documents that someone claimed as a member of a role or group they
+// no longer belong to. What an admin assigned to them in person stays theirs.
+async function releaseClaimsAfterMembershipChange(tenantId, userId, adminId) {
+  const claimed = await db('workflow_instances')
+    .where({ tenant_id: tenantId, claimed_by: userId, status: 'in_progress' })
+    .select('id');
+
+  for (const { id } of claimed) {
+    await withLockedInstance(tenantId, id, async (trx, { instance, stage }) => {
+      if (instance.claimed_by !== userId || instance.status !== 'in_progress') return;
+      if (await isUserEligibleApprover(tenantId, stage, userId, trx)) return;
+      const lastHandover = await trx('stage_actions')
+        .where({ tenant_id: tenantId, workflow_instance_id: id })
+        .whereIn('action_type', ['claim', 'reassign'])
+        .orderBy('created_at', 'desc')
+        .first();
+      if (!lastHandover || lastHandover.action_type !== 'claim') return;
+
+      await releaseClaim(trx, instance, adminId, 'Released because the user no longer belongs to this stage');
+    });
+  }
+}
+
 module.exports = {
+  releaseClaimsAfterMembershipChange,
   getInstanceDetail,
+  withLockedInstance,
+  insertNextVersion,
   startInstance,
   startInstanceFromOwnDocument,
   claimInstance,
@@ -1109,7 +1143,6 @@ module.exports = {
   addInstanceVersion,
   addInstanceContentVersion,
   getCurrentContent,
-  saveInstanceVersionBuffer,
   getCurrentFileInfo,
   getCurrentFilePath,
   forwardInstance,

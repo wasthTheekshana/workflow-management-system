@@ -67,7 +67,7 @@ router.post('/:id/members', async (req, res, next) => {
 
 router.delete('/:id/members/:userId', async (req, res, next) => {
   try {
-    await removeMember(req.user.tenantId, req.params.id, req.params.userId);
+    await removeMember(req.user.tenantId, req.params.id, req.params.userId, req.user.userId);
     res.status(204).end();
   } catch (err) {
     next(err);

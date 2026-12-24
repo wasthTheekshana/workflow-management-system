@@ -3,6 +3,7 @@ const app = require('../src/app');
 const db = require('../src/config/db');
 const { saveUploadedFile } = require('../src/services/fileStorageService');
 const { computeWordDiff } = require('../src/services/documentDiffService');
+const { extractDocxText } = require('../src/services/documentTextService');
 const { createTenant, createUser, createDocumentType, docxBuffer, removeTenants } = require('./helpers/fixtures');
 
 const textOf = (chunks, type) => chunks.filter((c) => c.type === type).map((c) => c.text).join(' ');
@@ -81,5 +82,17 @@ describe('comparing long documents', () => {
     expect(textOf(diff, 'added')).toContain('new7');
     expect(textOf(diff, 'removed')).toContain('word1');
     expect(Date.now() - startedAt).toBeLessThan(5000);
+  });
+
+  it('stops unpacking a file that hides how large it is', async () => {
+    const buffer = await docxBuffer(' '.repeat(3 * 1024 * 1024));
+    // Claim 100 bytes for the big entry, in both places a zip states its size.
+    for (const [signature, sizeOffset] of [['504b0102', 24], ['504b0304', 22]]) {
+      const marker = Buffer.from(signature, 'hex');
+      for (let at = buffer.indexOf(marker); at !== -1; at = buffer.indexOf(marker, at + 4)) {
+        if (buffer.readUInt32LE(at + sizeOffset) > 1024 * 1024) buffer.writeUInt32LE(100, at + sizeOffset);
+      }
+    }
+    await expect(extractDocxText(buffer, 1024 * 1024)).rejects.toThrow('too large');
   });
 });

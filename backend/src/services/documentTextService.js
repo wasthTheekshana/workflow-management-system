@@ -1,27 +1,41 @@
 const path = require('path');
+const JSZip = require('jszip');
 const mammoth = require('mammoth');
 const AppError = require('../utils/AppError');
 const { readStoredFile } = require('./fileStorageService');
 
 const MAX_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
-const ZIP_CENTRAL_ENTRY = Buffer.from([0x50, 0x4b, 0x01, 0x02]);
 
-// Sums the declared uncompressed size of every zip entry, so a small upload
-// that expands to gigabytes is refused before anything is inflated.
-function declaredUncompressedSize(buffer) {
-  let total = 0;
-  let offset = buffer.indexOf(ZIP_CENTRAL_ENTRY);
-  while (offset !== -1 && offset + 28 <= buffer.length) {
-    total += buffer.readUInt32LE(offset + 24);
-    offset = buffer.indexOf(ZIP_CENTRAL_ENTRY, offset + 4);
-  }
-  return total;
+function countUnpackedBytes(entry, limit) {
+  return new Promise((resolve, reject) => {
+    let size = 0;
+    const stream = entry.internalStream('uint8array');
+    stream
+      .on('data', (chunk) => {
+        size += chunk.length;
+        if (size > limit) {
+          stream.pause();
+          reject(new Error('Document is too large to compare'));
+        }
+      })
+      .on('error', reject)
+      .on('end', () => resolve(size))
+      .resume();
+  });
 }
 
-async function extractDocxText(buffer) {
-  if (declaredUncompressedSize(buffer) > MAX_UNCOMPRESSED_BYTES) {
-    throw new Error('Document is too large to compare');
+// A small upload can unpack to gigabytes and can lie about it in its headers,
+// so the real size is counted, piece by piece, before anything is kept.
+async function assertReasonableSize(buffer, maxUnpackedBytes) {
+  const zip = await JSZip.loadAsync(buffer);
+  let remaining = maxUnpackedBytes;
+  for (const entry of Object.values(zip.files)) {
+    remaining -= await countUnpackedBytes(entry, remaining);
   }
+}
+
+async function extractDocxText(buffer, maxUnpackedBytes = MAX_UNCOMPRESSED_BYTES) {
+  await assertReasonableSize(buffer, maxUnpackedBytes);
   const { value } = await mammoth.extractRawText({ buffer });
   // mammoth separates paragraphs with a blank line; one line each reads better.
   return value.replace(/\n{2,}/g, '\n').trim();

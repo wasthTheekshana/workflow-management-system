@@ -4,7 +4,10 @@ import { OnlyOfficeConfig } from '../api/documentEditing';
 declare global {
   interface Window {
     DocsAPI?: {
-      DocEditor: new (containerId: string, config: OnlyOfficeConfig) => { destroyEditor: () => void };
+      DocEditor: new (
+        containerId: string,
+        config: OnlyOfficeConfig & { events: { onDocumentStateChange: (event: { data: boolean }) => void } },
+      ) => { destroyEditor: () => void };
     };
   }
 }
@@ -32,9 +35,13 @@ function loadOnlyOfficeApi(): Promise<void> {
 interface OnlineEditorProps {
   config: OnlyOfficeConfig;
   onError: (message: string) => void;
+  // True from the first keystroke until the editor has sent it to its server.
+  onUnsentEditsChange?: (hasUnsentEdits: boolean) => void;
+  // Set while a decision is being sent: anything typed now would miss it.
+  lockedMessage?: string;
 }
 
-export function OnlineEditor({ config, onError }: OnlineEditorProps) {
+export function OnlineEditor({ config, onError, onUnsentEditsChange, lockedMessage }: OnlineEditorProps) {
   const containerId = `oo-editor-${useId().replace(/:/g, '')}`;
   const editorRef = useRef<{ destroyEditor: () => void } | null>(null);
 
@@ -44,7 +51,14 @@ export function OnlineEditor({ config, onError }: OnlineEditorProps) {
     loadOnlyOfficeApi()
       .then(() => {
         if (cancelled || !window.DocsAPI) return;
-        editorRef.current = new window.DocsAPI.DocEditor(containerId, config);
+        editorRef.current = new window.DocsAPI.DocEditor(containerId, {
+          ...config,
+          events: {
+            onDocumentStateChange: (event) => {
+              if (!cancelled) onUnsentEditsChange?.(event.data);
+            },
+          },
+        });
       })
       .catch(() => onError('Could not load the document editor. Is the editor service running?'));
 
@@ -52,6 +66,7 @@ export function OnlineEditor({ config, onError }: OnlineEditorProps) {
       cancelled = true;
       editorRef.current?.destroyEditor();
       editorRef.current = null;
+      onUnsentEditsChange?.(false);
     };
     // Re-run only if the resource being edited actually changes (its key
     // changes every save), not on every parent re-render.
@@ -61,9 +76,18 @@ export function OnlineEditor({ config, onError }: OnlineEditorProps) {
   return (
     <div className="flex h-full flex-col rounded border border-gray-200 bg-white">
       <div className="border-b px-4 py-2">
-        <span className="text-sm font-medium">Editing: {config.document.title}</span>
+        <span className="text-sm font-medium">
+          {config.editorConfig.mode === 'edit' ? 'Editing' : 'Viewing'}: {config.document.title}
+        </span>
       </div>
-      <div id={containerId} className="flex-1" />
+      <div className="relative flex flex-1 flex-col">
+        <div id={containerId} className="flex-1" />
+        {lockedMessage && (
+          <div role="status" className="absolute inset-0 z-10 flex items-center justify-center bg-white/70 text-sm font-medium text-gray-700">
+            {lockedMessage}
+          </div>
+        )}
+      </div>
     </div>
   );
 }

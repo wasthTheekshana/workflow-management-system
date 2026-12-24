@@ -26,6 +26,10 @@ const TEMPLATES = {
     subject: `You've been assigned: ${documentTypeName} — ${stageName}`,
     body: `An admin has assigned you to act on "${documentTypeName}" at the "${stageName}" stage.`,
   }),
+  late_edit_refused: ({ documentTypeName }) => ({
+    subject: `Your last edits were not saved: ${documentTypeName}`,
+    body: `Your latest online edits to "${documentTypeName}" arrived after the document had moved on, so they were not added to it.`,
+  }),
   commented: ({ documentTypeName, authorName }) => ({
     subject: `New comment: ${documentTypeName}`,
     body: `${authorName} commented on "${documentTypeName}".`,

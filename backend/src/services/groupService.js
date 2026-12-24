@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
+const { releaseClaimsAfterMembershipChange } = require('./workflowInstanceService');
 
 async function listGroups(tenantId) {
   const groups = await db('groups').where({ tenant_id: tenantId }).select('id', 'name').orderBy('name');
@@ -123,7 +124,7 @@ async function deleteGroup(tenantId, groupId) {
   });
 }
 
-async function addMember(tenantId, groupId, userId, level = 1) {
+async function addMember(tenantId, groupId, userId, level = 1, adminId) {
   await requireGroup(tenantId, groupId);
   assertUuid(userId, 'userId');
   const memberLevel = level !== undefined && level !== null ? Number(level) : 1;
@@ -138,9 +139,11 @@ async function addMember(tenantId, groupId, userId, level = 1) {
     .insert({ tenant_id: tenantId, user_id: userId, group_id: groupId, level: memberLevel })
     .onConflict(['user_id', 'group_id'])
     .merge(['level']);
+  // Adding an existing member again changes their level.
+  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
 }
 
-async function updateMemberLevel(tenantId, groupId, userId, level) {
+async function updateMemberLevel(tenantId, groupId, userId, level, adminId) {
   await requireGroup(tenantId, groupId);
   assertUuid(userId, 'userId');
   const memberLevel = Number(level);
@@ -153,12 +156,14 @@ async function updateMemberLevel(tenantId, groupId, userId, level) {
   if (!updated) {
     throw new AppError(404, 'User is not a member of this group');
   }
+  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
 }
 
-async function removeMember(tenantId, groupId, userId) {
+async function removeMember(tenantId, groupId, userId, adminId) {
   await requireGroup(tenantId, groupId);
   assertUuid(userId, 'userId');
   await db('user_groups').where({ tenant_id: tenantId, group_id: groupId, user_id: userId }).del();
+  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
 }
 
 module.exports = {

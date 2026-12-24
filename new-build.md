@@ -8,6 +8,10 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 10 | Leaving a role or group also gives back claimed documents | ✅ Done | 2026-12-24 |
+| 9 | Compare Revisions is safe against oversized files | ✅ Done | 2026-12-24 |
+| 8 | Online Word edits are really saved | ✅ Done | 2026-12-24 |
+| 7 | A document cannot change after it is approved | ✅ Done | 2026-12-24 |
 | 1 | Only involved people can open a document | ✅ Done | 2026-12-24 |
 | 2 | Compare Revisions works for Word files | ✅ Done | 2026-12-24 |
 | 3 | Resubmitting an edited rich-text document works | ✅ Done | 2026-12-24 |
@@ -15,7 +19,38 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Not committed or deployed yet.
+All of these are committed on branch `fix/core-workflow-fixes`. Nothing is deployed yet.
+
+---
+
+## Build 2: Online editing (2026-12-24)
+
+### 7. A document cannot change after it is approved ✅
+- **Before:** OnlyOffice sends its file up to about 25 seconds after the editor closes. That file was added even if the document had been approved, cancelled or sent back meanwhile. After approving, the editor also stayed open for typing.
+- **Now:** Forward, Send Back, Reject, Release and Reassign first save what was typed online and wait for it (usually 1 to 2 seconds), so the approved document contains the last edits. "Upload new version" does the same.
+- **If the edits cannot be saved,** the action is refused with a clear message instead of losing them.
+- **Edits that arrive too late** (for example from an old tab) are never added. The audit log shows `late_edit_refused` and the person gets a notification. The refused text itself is not kept.
+- **On the page:** the buttons wait while typing is still being sent, and the editor switches to view-only after the decision.
+- **Behaviour to know:** if OnlyOffice is down while someone has a document open in the editor, that document cannot be approved until OnlyOffice is back (4 hours at most).
+- **Where:** `editSessionService.js`, `onlineEditService.js`, `documentServerClient.js`, migration `027`.
+
+### 8. Online Word edits are really saved ✅
+- **Before:** the API did not understand the signed message of the real OnlyOffice server. It answered "OK" and saved nothing, so edits to documents and templates made in the browser were lost. The older tests used a different message format and did not notice.
+- **Now:** both formats are read. Checked with real OnlyOffice servers, `latest` and 8.2.3.
+- **Also:** the API now talks to OnlyOffice over the private Docker network (`ONLYOFFICE_INTERNAL_URL`, already set in both compose files).
+- **Where:** `backend/src/routes/filesCallback.js`.
+
+### 9. Compare Revisions is safe against oversized files ✅
+- **Before:** a small, specially made Word file could unpack to a huge size and use up the server's memory.
+- **Now:** unpacking stops at 100 MB, whatever size the file claims to be.
+
+### 10. Leaving a role or group also gives back claimed documents ✅
+- **Before:** someone removed from a role or group could still approve documents they had already claimed.
+- **Now:** those documents return to the role or group. This also applies when their group level changes. A document an admin assigned to them in person stays with them.
+
+### Before deploying
+- Migration `027` runs automatically when the API container starts.
+- After deploying, do step 4 in `deploy/DEPLOY.md` (edit online, save, reopen).
 
 ---
 
@@ -66,12 +101,13 @@ Not committed or deployed yet.
 
 | Issue | Effect |
 |---|---|
-| An online Word edit saved just after approval is still added as a new version | A document can change after someone approved it |
 | Resubmitting a document does not notify the first approver | They only see it if they check My Tasks |
 | Resubmit can be used more than once on the same document | Duplicate documents |
 | Reassign has no effect on "all must approve" / "any can approve" stages | The new person cannot approve |
 | Admins see an Approve button on those stages but the server refuses it | Confusing error |
 | My Tasks loads every running document in the company | Slows down as usage grows |
+| Removing the last person who has not approved from an "all must approve" group does not move the document on (seen in the code, not tested) | The document can get stuck |
+| An editor left open for more than 4 hours can no longer save | Edits typed after that are lost |
 
 ## Planned next ⏳
 

@@ -33,9 +33,10 @@ Items 1 to 11 are on branch `fix/core-workflow-fixes`, items 12 and 13 on `feat/
 - **Before:** a late document was marked red, but nobody was told.
 - **Reminder:** whoever has to act is told when a quarter of the time is left, at most a day before the deadline.
 - **Overdue:** they are told again when the deadline has passed. The administrators are told too, or a person chosen on the stage (**Workflows → Edit stage → If it is overdue, tell**).
-- **The chosen person** can open the document while it is late, and comment, but cannot approve it. If they are deactivated, on leave, or are the one who is late, the administrators are told instead.
+- **The chosen person** can open the document while it is late, and comment, but cannot approve it or add files. If they are deactivated, on leave, or are the one who is late, the administrators are told instead.
 - **Only the right people:** whoever claimed the document, or the whole group if nobody did, or those who have not approved yet. Colleagues covering for someone on leave are included.
 - **Each notice is sent once** per deadline, in the app and by email. A new stage has a new deadline.
+- **Also fixed:** very long document or stage names no longer break starting or forwarding a document.
 - **It needs a time limit:** stages without "SLA Target in Hours" send nothing.
 - **Limit:** hours are counted day and night, weekends included.
 - **Where:** `deadlineService.js`, `deadlineWorker.js` (checks every minute), `notificationService.js`, migration `029`.

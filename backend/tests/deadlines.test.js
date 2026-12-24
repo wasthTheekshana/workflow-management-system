@@ -177,6 +177,31 @@ describe('when the deadline has passed', () => {
     expect(notice.body).toMatch(/nobody/i);
   });
 
+  it('reaches every document, however many others cannot be checked', async () => {
+    const error = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const broken = await startDocument([forUser(approver)]);
+    await setTimeLeft(broken, -500);
+    await db('workflow_instances').where({ id: broken }).update({ current_stage_order: 99 });
+    const { id: _id, ticket_number: _number, ...row } = await db('workflow_instances').where({ id: broken }).first();
+    await db('workflow_instances').insert(
+      Array.from({ length: 120 }, (_, index) => ({ ...row, ticket_number: 1000 + index })),
+    );
+    const id = await startDocument([forUser(approver)]);
+    await setTimeLeft(id, -1);
+
+    expect(await runAndCollect(id)).toEqual(['admin: Needs attention', 'approver: Overdue']);
+    error.mockRestore();
+    await db('workflow_instances').where({ tenant_id: tenantId }).update({ status: 'cancelled' });
+  });
+
+  it('copes with very long names', async () => {
+    const id = await startDocument([forUser(approver, { name: 'S'.repeat(255) }), forUser(colleague, { name: 'T'.repeat(255) })]);
+    await db('document_types').where({ tenant_id: tenantId }).update({ name: 'D'.repeat(255) });
+    await setTimeLeft(id, -1);
+    expect(await runAndCollect(id)).toHaveLength(2);
+    await act(approver, id, 'forward').expect(200);
+  });
+
   it('keeps going when one document cannot be checked', async () => {
     const error = jest.spyOn(console, 'error').mockImplementation(() => {});
     const broken = await startDocument([forUser(approver)]);
@@ -207,6 +232,22 @@ describe('a person chosen to hear about late documents', () => {
     await processDeadlines();
     await read(boss, id).expect(200);
     await act(boss, id, 'forward').expect(403);
+
+    await act(approver, id, 'forward').expect(200);
+    await read(boss, id).expect(403);
+  });
+
+  it('cannot add files, which would let them keep access for good', async () => {
+    const id = await startDocument([withBoss(), forUser(colleague)]);
+    await setTimeLeft(id, -1);
+    await processDeadlines();
+    const addFile = (user) =>
+      request(app).post(`/instances/${id}/attachments`).set(user.auth).attach('file', Buffer.from('a note'), 'note.txt');
+
+    await addFile(boss).expect(403);
+    expect((await read(boss, id)).body.canAddFiles).toBe(false);
+    await addFile(approver).expect(201);
+    expect((await read(approver, id)).body.canAddFiles).toBe(true);
 
     await act(approver, id, 'forward').expect(200);
     await read(boss, id).expect(403);

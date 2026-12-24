@@ -8,6 +8,9 @@ function formatPeriod(startsAt, endsAt, timeZone) {
   return `from ${format.format(startsAt)} to ${format.format(endsAt)} (${timeZone})`;
 }
 
+const MAX_SUBJECT_LENGTH = 255;
+const shorten = (text) => (text.length > MAX_SUBJECT_LENGTH ? `${text.slice(0, MAX_SUBJECT_LENGTH - 1)}…` : text);
+
 const TEMPLATES = {
   assigned: ({ documentTypeName, stageName }) => ({
     subject: `New task: ${documentTypeName} — ${stageName}`,
@@ -144,7 +147,7 @@ async function enqueueNotification(tenantId, workflowInstanceId, recipientEmail,
     workflow_instance_id: workflowInstanceId,
     recipient_email: recipientEmail,
     recipient_user_id: recipientUserId || null,
-    subject,
+    subject: shorten(subject),
     body,
     status: 'pending',
     is_read: false,

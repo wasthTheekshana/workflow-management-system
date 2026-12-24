@@ -69,15 +69,22 @@ function sendNotice({ id, tenant_id: tenantId }) {
 }
 
 async function processDeadlines() {
-  const candidates = await needingNotice(db).orderBy('stage_due_at').limit(BATCH_SIZE).select('id', 'tenant_id');
-  for (const candidate of candidates) {
-    try {
-      await sendNotice(candidate);
-    } catch (err) {
-      // One document that cannot be checked must not silence the others.
-      console.error(`Deadline check failed for document ${candidate.id}:`, err.message);
+  // Each run goes past every document once, in batches. Those that cannot be
+  // checked stay due, and must never keep the others from their turn.
+  let batch;
+  let lastId = null;
+  do {
+    const next = needingNotice(db).orderBy('id').limit(BATCH_SIZE).select('id', 'tenant_id');
+    batch = await (lastId ? next.where('id', '>', lastId) : next);
+    for (const candidate of batch) {
+      lastId = candidate.id;
+      try {
+        await sendNotice(candidate);
+      } catch (err) {
+        console.error(`Deadline check failed for document ${candidate.id}:`, err.message);
+      }
     }
-  }
+  } while (batch.length === BATCH_SIZE);
 }
 
 module.exports = { processDeadlines };

@@ -221,7 +221,7 @@ router.get('/:id/current-content', async (req, res, next) => {
 
 router.post('/:id/forward', async (req, res, next) => {
   try {
-    const instance = await forwardInstance(req.user.tenantId, req.user.userId, req.params.id, req.body.comment, req.body.expectedStageOrder);
+    const instance = await forwardInstance(req.user.tenantId, req.user.userId, req.params.id, req.body.comment, req.body.expectedStageOrder, req.body.expectedVersionNumber);
     res.status(200).json(instance);
   } catch (err) {
     next(err);
@@ -237,6 +237,7 @@ router.post('/:id/send-back', async (req, res, next) => {
       req.body.comment,
       req.body.targetStageOrder,
       req.body.expectedStageOrder,
+      req.body.expectedVersionNumber,
     );
     res.status(200).json(instance);
   } catch (err) {
@@ -246,7 +247,7 @@ router.post('/:id/send-back', async (req, res, next) => {
 
 router.post('/:id/reject', async (req, res, next) => {
   try {
-    const instance = await rejectInstance(req.user.tenantId, req.user.userId, req.params.id, req.body.comment, req.body.expectedStageOrder);
+    const instance = await rejectInstance(req.user.tenantId, req.user.userId, req.params.id, req.body.comment, req.body.expectedStageOrder, req.body.expectedVersionNumber);
     res.status(200).json(instance);
   } catch (err) {
     next(err);

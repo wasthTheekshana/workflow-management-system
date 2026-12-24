@@ -152,6 +152,20 @@ function assertExpectedStage(instance, expectedStageOrder) {
   }
 }
 
+// Versions the person added themselves (including online edits saved a moment
+// ago) are known to them; anyone else's must be looked at before deciding.
+async function assertHasSeenLatestVersion(trx, instance, userId, expectedVersionNumber) {
+  if (expectedVersionNumber === undefined || expectedVersionNumber === null) return;
+  const unseen = await trx('instance_versions')
+    .where({ tenant_id: instance.tenant_id, workflow_instance_id: instance.id })
+    .where('version_number', '>', Number(expectedVersionNumber) || 0)
+    .whereNot('uploaded_by', userId)
+    .first();
+  if (unseen) {
+    throw new AppError(409, 'Someone else has changed this document since you opened it. Check the new version before you decide.');
+  }
+}
+
 async function getEligibleApprovers(tenantId, stage, conn = db) {
   if (!stage) return [];
   if (stage.assignee_type === 'user') {
@@ -446,6 +460,11 @@ async function claimInstance(tenantId, userId, instanceId) {
     if (instance.claimed_by) {
       throw new AppError(400, 'This instance has already been claimed');
     }
+    // Held until the claim is saved, so that removing or deactivating this
+    // person at the same moment either comes first or finds the claim.
+    await trx('users').where({ tenant_id: tenantId, id: userId }).forShare().first('id');
+    const memberships = stage.assignee_type === 'role' ? 'user_roles' : 'user_groups';
+    await trx(memberships).where({ tenant_id: tenantId, user_id: userId }).forShare().select('user_id');
     if (!(await isUserEligibleApprover(tenantId, stage, userId, trx))) {
       if (stage.assignee_type === 'role') {
         throw new AppError(403, 'You do not hold the role assigned to this stage');
@@ -476,10 +495,31 @@ async function claimInstance(tenantId, userId, instanceId) {
   });
 }
 
+// For an admin taking a document away: the person losing it must not be able
+// to prevent that with edits that will not save. The loss goes on record.
+async function saveOpenEditsIfPossible(instance, adminId) {
+  try {
+    await saveOpenEdits(instance);
+  } catch (err) {
+    console.error('Continuing without the open online edits:', err.message);
+    await db('stage_actions').insert({
+      tenant_id: instance.tenant_id,
+      workflow_instance_id: instance.id,
+      action_type: 'online_edits_not_saved',
+      from_stage_order: instance.current_stage_order,
+      to_stage_order: instance.current_stage_order,
+      actor_id: adminId,
+      comment: 'Open online edits could not be saved before an administrator took the document over',
+    });
+  }
+}
+
 async function unclaimInstance(tenantId, userId, instanceId, isAdmin = false) {
   const { instance: current } = await getInstanceDetail(tenantId, instanceId);
-  if (current.claimed_by && (current.claimed_by === userId || isAdmin)) {
+  if (current.claimed_by === userId) {
     await saveOpenEdits(current);
+  } else if (current.claimed_by && isAdmin) {
+    await saveOpenEditsIfPossible(current, userId);
   }
   return withLockedInstance(tenantId, instanceId, async (trx, { instance, stage }) => {
 
@@ -716,7 +756,7 @@ async function saveEditsBeforeDecision(tenantId, userId, instanceId) {
   }
 }
 
-async function forwardInstance(tenantId, userId, instanceId, comment, expectedStageOrder) {
+async function forwardInstance(tenantId, userId, instanceId, comment, expectedStageOrder, expectedVersionNumber) {
   await saveEditsBeforeDecision(tenantId, userId, instanceId);
   return withLockedInstance(tenantId, instanceId, async (trx, detail) => {
     const { instance, stage } = detail;
@@ -724,6 +764,7 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
       throw new AppError(400, 'Only in-progress instances can be forwarded');
     }
     assertExpectedStage(instance, expectedStageOrder);
+    await assertHasSeenLatestVersion(trx, instance, userId, expectedVersionNumber);
     if (!stage.allowed_actions.includes('forward')) {
       throw new AppError(400, 'The current stage does not allow forwarding');
     }
@@ -774,7 +815,7 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
   });
 }
 
-async function sendBackInstance(tenantId, userId, instanceId, comment, targetStageOrder, expectedStageOrder) {
+async function sendBackInstance(tenantId, userId, instanceId, comment, targetStageOrder, expectedStageOrder, expectedVersionNumber) {
   await saveEditsBeforeDecision(tenantId, userId, instanceId);
   return withLockedInstance(tenantId, instanceId, async (trx, { instance, documentType, stage }) => {
 
@@ -782,6 +823,7 @@ async function sendBackInstance(tenantId, userId, instanceId, comment, targetSta
       throw new AppError(400, 'Only in-progress instances can be sent back');
     }
     assertExpectedStage(instance, expectedStageOrder);
+    await assertHasSeenLatestVersion(trx, instance, userId, expectedVersionNumber);
     if (!stage.allowed_actions.includes('send_back')) {
       throw new AppError(400, 'The current stage does not allow sending back');
     }
@@ -856,7 +898,7 @@ async function sendBackInstance(tenantId, userId, instanceId, comment, targetSta
   });
 }
 
-async function rejectInstance(tenantId, userId, instanceId, comment, expectedStageOrder) {
+async function rejectInstance(tenantId, userId, instanceId, comment, expectedStageOrder, expectedVersionNumber) {
   await saveEditsBeforeDecision(tenantId, userId, instanceId);
   return withLockedInstance(tenantId, instanceId, async (trx, { instance, documentType, stage }) => {
 
@@ -864,6 +906,7 @@ async function rejectInstance(tenantId, userId, instanceId, comment, expectedSta
       throw new AppError(400, 'Only in-progress instances can be rejected');
     }
     assertExpectedStage(instance, expectedStageOrder);
+    await assertHasSeenLatestVersion(trx, instance, userId, expectedVersionNumber);
     if (!stage.allowed_actions.includes('reject')) {
       throw new AppError(400, 'The current stage does not allow rejecting');
     }
@@ -970,7 +1013,7 @@ async function resubmitInstance(tenantId, userId, instanceId) {
 }
 
 async function reassignInstance(tenantId, adminId, instanceId, targetUserId, comment) {
-  await saveOpenEdits((await getInstanceDetail(tenantId, instanceId)).instance);
+  await saveOpenEditsIfPossible((await getInstanceDetail(tenantId, instanceId)).instance, adminId);
   return withLockedInstance(tenantId, instanceId, async (trx, { instance, documentType, stage }) => {
 
     if (instance.status !== 'in_progress') {

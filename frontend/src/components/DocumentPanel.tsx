@@ -48,7 +48,7 @@ export function DocumentPanel({
   const {
     data: config,
     error,
-    isLoading,
+    isPending,
   } = useQuery({
     queryKey: docxQueryKey ?? ['docxEditConfig', title],
     queryFn: fetchDocxConfig,
@@ -82,7 +82,7 @@ export function DocumentPanel({
     return <PanelMessage tone="muted">Upload a file to open the document editor.</PanelMessage>;
   }
 
-  if (isLoading) {
+  if (isPending) {
     return <PanelMessage tone="muted">Loading editor...</PanelMessage>;
   }
 

@@ -88,7 +88,7 @@ describe('index effectiveness under realistic volume', () => {
       [TENANT_ID, ROW_COUNT],
     );
     await db.raw('ANALYZE notifications');
-  });
+  }, 30000); // loads thousands of rows; how fast is not what is tested
 
   afterAll(async () => {
     await db('notifications').where({ tenant_id: TENANT_ID }).del();

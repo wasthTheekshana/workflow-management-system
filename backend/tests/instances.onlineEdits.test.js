@@ -260,6 +260,73 @@ describe('unsaved online edits when a decision is made', () => {
   });
 });
 
+describe('taking a document away from someone', () => {
+  const quietly = async (work) => {
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    try {
+      return await work();
+    } finally {
+      log.mockRestore();
+    }
+  };
+
+  it('is not blocked by edits of theirs that cannot be saved', async () => {
+    const id = await startDocument();
+    const session = await openEditor(id);
+    onForceSave = () => 0; // and the file never comes
+
+    const response = await quietly(() =>
+      request(app).post(`/admin/instances/${id}/reassign`).set(admin.auth).send({ userId: approver.id }),
+    );
+
+    expect(response.status).toBe(200);
+    expect((await getInstance(id)).claimed_by).toBe(approver.id);
+    await session.save(6, {});
+    expect(await getVersions(id)).toHaveLength(0);
+  });
+
+  it('is not blocked for an admin who releases it, but is for the person themselves', async () => {
+    const [group] = await db('groups').insert({ tenant_id: tenantId, name: `Release ${Date.now()}` }).returning('*');
+    await db('user_groups').insert({ tenant_id: tenantId, group_id: group.id, user_id: editor.id });
+    const id = await startDocument([{ assignee_type: 'group', assignee_group_id: group.id }]);
+    await request(app).post(`/instances/${id}/claim`).set(editor.auth);
+    await openEditor(id);
+    onForceSave = () => 0;
+
+    expect((await request(app).post(`/instances/${id}/unclaim`).set(editor.auth)).status).toBe(409);
+    expect((await quietly(() => request(app).post(`/instances/${id}/unclaim`).set(admin.auth))).status).toBe(200);
+  });
+});
+
+describe('deciding on a version nobody has looked at', () => {
+  const decide = (id, action, body) => request(app).post(`/instances/${id}/${action}`).set(editor.auth).send(body);
+  const addVersion = async (id, uploader, versionNumber) =>
+    db('instance_versions').insert({
+      tenant_id: tenantId,
+      workflow_instance_id: id,
+      version_number: versionNumber,
+      uploaded_by: uploader.id,
+      file_path: 'x/y.docx',
+    });
+
+  it.each(['forward', 'reject'])('refuses to %s when someone else added a version since', async (action) => {
+    const id = await startDocument();
+    await addVersion(id, approver, 1);
+
+    const response = await decide(id, action, { expectedVersionNumber: 0 });
+
+    expect(response.status).toBe(409);
+    expect(response.body.error).toMatch(/changed/i);
+    expect((await decide(id, action, { expectedVersionNumber: 1 })).status).toBe(200);
+  });
+
+  it('accepts versions the person added themselves', async () => {
+    const id = await startDocument();
+    savesShortlyAfter(await openEditor(id));
+    expect((await decide(id, 'forward', { expectedVersionNumber: 0 })).status).toBe(200);
+  });
+});
+
 describe('a save that arrives after the decision', () => {
   it('ignores the closing copy of edits that were already saved', async () => {
     const id = await startDocument();

@@ -76,7 +76,7 @@ export function InstanceDetailPage() {
     // A refusal (403/404) will not change on retry; show it straight away.
     retry: (failureCount, err) => !(err instanceof ApiError) && failureCount < 3,
   });
-  const { data: history } = useQuery({
+  const { data: history, isLoading: isHistoryLoading } = useQuery({
     queryKey: ['instanceHistory', id],
     queryFn: () => getInstanceHistory(id!),
     enabled: Boolean(id),
@@ -115,6 +115,11 @@ export function InstanceDetailPage() {
     );
   }
 
+  const latestVersionNumber = history && Math.max(0, ...history.versions.map((version) => version.version_number));
+  function seenState() {
+    return { expectedStageOrder: detail!.current_stage_order, expectedVersionNumber: latestVersionNumber };
+  }
+
   function onError(err: unknown, fallback: string) {
     setError(err instanceof ApiError ? err.message : fallback);
     // Even a refused action may have stored open online edits as a new version.
@@ -146,7 +151,7 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Upload failed'),
   });
   const forwardMutation = useMutation({
-    mutationFn: () => forwardInstance(id!, detail!.current_stage_order, comment || undefined),
+    mutationFn: () => forwardInstance(id!, seenState(), comment || undefined),
     onSuccess: () => {
       setComment('');
       return invalidateAll();
@@ -157,7 +162,7 @@ export function InstanceDetailPage() {
     mutationFn: () =>
       sendBackInstance(
         id!,
-        detail!.current_stage_order,
+        seenState(),
         sendBackComment.trim() || undefined,
         targetStageOrder !== null ? targetStageOrder : undefined
       ),
@@ -170,7 +175,7 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Failed to send back'),
   });
   const rejectMutation = useMutation({
-    mutationFn: () => rejectInstance(id!, detail!.current_stage_order, comment || undefined),
+    mutationFn: () => rejectInstance(id!, seenState(), comment || undefined),
     onSuccess: () => {
       setComment('');
       return invalidateAll();
@@ -739,9 +744,17 @@ export function InstanceDetailPage() {
                 }
               : undefined
           }
-          // Whoever may edit can change at each of these, so the editor reopens.
-          docxQueryKey={['instanceEditConfig', id, instance.status, instance.stage_entered_at, instance.claimed_by]}
-          fetchDocxConfig={() => getInstanceEditConfig(id!)}
+          // Who may edit, or what they see, changes with each of these.
+          docxQueryKey={[
+            'instanceEditConfig',
+            id,
+            instance.status,
+            instance.stage_entered_at,
+            instance.claimed_by,
+            latestVersionNumber,
+          ]}
+          // The history says which version is the latest, so the editor waits for it.
+          fetchDocxConfig={isHistoryLoading ? undefined : () => getInstanceEditConfig(id!)}
           onError={setError}
           onUnsentEditsChange={setHasUnsentEdits}
           lockedMessage={isDeciding ? 'Saving the document before your decision…' : undefined}

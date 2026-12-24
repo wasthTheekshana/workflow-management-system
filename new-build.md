@@ -8,6 +8,7 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 11 | Nobody approves a version they have not seen | ✅ Done | 2026-12-24 |
 | 10 | Leaving a role or group also gives back claimed documents | ✅ Done | 2026-12-24 |
 | 9 | Compare Revisions is safe against oversized files | ✅ Done | 2026-12-24 |
 | 8 | Online Word edits are really saved | ✅ Done | 2026-12-24 |
@@ -47,6 +48,11 @@ All of these are committed on branch `fix/core-workflow-fixes`. Nothing is deplo
 ### 10. Leaving a role or group also gives back claimed documents ✅
 - **Before:** someone removed from a role or group could still approve documents they had already claimed.
 - **Now:** those documents return to the role or group. This also applies when their group level changes. A document an admin assigned to them in person stays with them.
+
+### 11. Nobody approves a version they have not seen ✅
+- If someone else changed the document after the page was opened, the decision is refused and the page shows the new version.
+- An admin can always reassign or release a document, even if the current person's online edits cannot be saved. The audit log then shows `online_edits_not_saved`.
+- Someone who is being removed from a group or deactivated can no longer claim a document at that same moment.
 
 ### Before deploying
 - Migration `027` runs automatically when the API container starts.

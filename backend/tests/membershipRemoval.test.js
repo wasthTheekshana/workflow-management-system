@@ -56,6 +56,19 @@ describe('leaving a role or group', () => {
     expect(await claimant(instanceId)).toBeNull();
   });
 
+  it('cannot claim a document while they are being removed', async () => {
+    const { instanceId } = await setUp('group');
+    const removal = await db.transaction();
+    await removal('user_groups').where({ user_id: member.id }).del();
+
+    const claim = act(instanceId, 'claim').then((response) => response);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await removal.commit();
+
+    expect((await claim).status).toBe(403);
+    expect(await claimant(instanceId)).toBeNull();
+  });
+
   it('leaves a document alone that an admin gave them in person', async () => {
     const { instanceId, memberUrl } = await setUp('role');
     await request(app).post(`/admin/instances/${instanceId}/reassign`).set(admin.auth).send({ userId: member.id });

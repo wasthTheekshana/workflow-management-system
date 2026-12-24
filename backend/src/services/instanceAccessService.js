@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
+const { listIdentities } = require('./actingIdentityService');
 const { getInstanceDetail, isUserEligibleApprover } = require('./workflowInstanceService');
 
 // Who may open an instance: admins, its submitter, anyone who has acted on
@@ -18,7 +19,16 @@ async function isInvolvedInInstance(tenantId, instance, stage, userId, isAdmin) 
     return true;
   }
 
-  return isUserEligibleApprover(tenantId, stage, userId);
+  if (await isUserEligibleApprover(tenantId, stage, userId)) {
+    return true;
+  }
+
+  // Covering for someone on leave opens their waiting work, not their archive.
+  if (instance.status !== 'in_progress') return false;
+  for (const coveredId of (await listIdentities(instance, userId)).slice(1)) {
+    if (instance.claimed_by === coveredId || (await isUserEligibleApprover(tenantId, stage, coveredId))) return true;
+  }
+  return false;
 }
 
 async function assertCanAccessInstance(tenantId, userId, isAdmin, instanceId) {

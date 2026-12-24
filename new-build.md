@@ -8,6 +8,8 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 13 | Documents written in the system open with their text | ✅ Done | 2026-12-24 |
+| 12 | Leave cover (out of office) | ✅ Done | 2026-12-24 |
 | 11 | Nobody approves a version they have not seen | ✅ Done | 2026-12-24 |
 | 10 | Leaving a role or group also gives back claimed documents | ✅ Done | 2026-12-24 |
 | 9 | Compare Revisions is safe against oversized files | ✅ Done | 2026-12-24 |
@@ -20,7 +22,31 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-All of these are committed on branch `fix/core-workflow-fixes`. Nothing is deployed yet.
+Items 1 to 11 are on branch `fix/core-workflow-fixes`, items 12 and 13 on `feat/leave-delegation`. Nothing is deployed yet.
+
+---
+
+## Build 3: Leave cover (2026-12-24)
+
+### 12. Leave cover (out of office) ✅
+- **Before:** when someone was on leave, their documents waited until they came back or an admin reassigned each one.
+- **Now:** choose a colleague and the dates under **Profile → Leave**. Admins can do it for anyone on the new **Leave** page.
+- **During the leave** the colleague gets the notifications, sees the work in My Tasks marked "Covering for …", and can claim, edit and decide. The person on leave can still act too.
+- **The history is honest:** it shows "Chamari on behalf of Amal", never Amal alone.
+- **It ends by itself** after the last day, or earlier with **End now**.
+- **Safety rules:** nobody can approve their own document as someone's cover, or give two approvals where everyone must approve. Cover does not pass on to a third person. The colleague cannot open finished documents of the person on leave.
+- **Who can be chosen:** people from your own groups. An admin can choose anyone.
+- **If the colleague goes on leave too,** the system says who is left without cover.
+- **Where:** `actingIdentityService.js`, `leaveCoverService.js`, `LeaveCover.tsx`, `LeavePage.tsx`, migration `028`.
+
+### 13. Documents written in the system open with their text ✅
+- **Before:** a document written in the system (not Word) usually opened as an empty page. Pressing **Save** then replaced its text with nothing. A page left open also kept showing the old text after someone else changed it.
+- **Now:** the editor waits for the text, and shows a newer version when there is one. It never overwrites what you are typing.
+- **Text already lost this way** can still be read in the older versions with **Compare Revisions**.
+- **Where:** `RichTextEditor.tsx`, `DocumentPanel.tsx`, `InstanceDetailPage.tsx`.
+
+### Before deploying
+- Migration `028` runs automatically when the API container starts.
 
 ---
 
@@ -113,13 +139,13 @@ All of these are committed on branch `fix/core-workflow-fixes`. Nothing is deplo
 | Admins see an Approve button on those stages but the server refuses it | Confusing error |
 | My Tasks loads every running document in the company | Slows down as usage grows |
 | Removing the last person who has not approved from an "all must approve" group does not move the document on (seen in the code, not tested) | The document can get stuck |
+| Forward does not save typed text in documents written in the system; Save must be pressed first (seen in the code, not tested) | Unsaved text is not in the approved document |
 | An editor left open for more than 4 hours can no longer save | Edits typed after that are lost |
 
 ## Planned next ⏳
 
 | Development | Status |
 |---|---|
-| Leave delegation (out of office) | ⏳ Planned |
 | Reminders and escalation, working-hours SLA | ⏳ Planned |
 | Mobile-friendly redesign (spec: `docs/superpowers/specs/2026-10-06-ui-redesign-design.md`) | ⏳ Planned |
 | Request forms with custom fields | ⏳ Planned |

@@ -1,5 +1,12 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
+const { listActiveDelegates } = require('./actingIdentityService');
+
+// Sweden writes dates as 2030-01-31 09:00, which nobody can misread.
+function formatPeriod(startsAt, endsAt, timeZone) {
+  const format = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone });
+  return `from ${format.format(startsAt)} to ${format.format(endsAt)} (${timeZone})`;
+}
 
 const TEMPLATES = {
   assigned: ({ documentTypeName, stageName }) => ({
@@ -26,6 +33,10 @@ const TEMPLATES = {
     subject: `You've been assigned: ${documentTypeName} — ${stageName}`,
     body: `An admin has assigned you to act on "${documentTypeName}" at the "${stageName}" stage.`,
   }),
+  leave_cover: ({ awayName, startsAt, endsAt, timeZone }) => ({
+    subject: `You are covering for ${awayName}`,
+    body: `${awayName} is on leave ${formatPeriod(startsAt, endsAt, timeZone)}. During that time their work appears in your My Tasks and you can act on it for them.`,
+  }),
   late_edit_refused: ({ documentTypeName }) => ({
     subject: `Your last edits were not saved: ${documentTypeName}`,
     body: `Your latest online edits to "${documentTypeName}" arrived after the document had moved on, so they were not added to it.`,
@@ -42,7 +53,7 @@ const TEMPLATES = {
 
 // `conn` lets a workflow action queue its notifications inside its own
 // transaction, so they are sent if and only if the action is saved.
-async function resolveStageRecipientEmails(tenantId, stage, conn = db) {
+async function resolveStageAssignees(tenantId, stage, conn) {
   if (stage.assignee_type === 'user') {
     const user = await conn('users').where({ tenant_id: tenantId, id: stage.assignee_user_id, is_active: true }).first();
     return user ? [{ email: user.email, userId: user.id }] : [];
@@ -70,6 +81,16 @@ async function resolveStageRecipientEmails(tenantId, stage, conn = db) {
   return [];
 }
 
+// The people a stage is assigned to, plus whoever covers for those on leave.
+async function resolveStageRecipientEmails(tenantId, stage, conn = db) {
+  const assignees = await resolveStageAssignees(tenantId, stage, conn);
+  const known = new Set(assignees.map((assignee) => assignee.userId));
+  const delegates = await listActiveDelegates(tenantId, [...known], conn);
+  return [...assignees, ...delegates.filter((delegate) => !known.has(delegate.userId))];
+}
+
+const withCoverNote = (body, { awayName }) => (awayName ? `${body} You are covering for ${awayName}.` : body);
+
 async function enqueueNotification(tenantId, workflowInstanceId, recipientEmail, subject, body, recipientUserId = null, conn = db) {
   await conn('notifications').insert({
     tenant_id: tenantId,
@@ -84,12 +105,16 @@ async function enqueueNotification(tenantId, workflowInstanceId, recipientEmail,
 }
 
 async function notifyStage(tenantId, workflowInstanceId, templateName, stage, context, conn = db) {
-  const recipients = await resolveStageRecipientEmails(tenantId, stage, conn);
+  const instance = await conn('workflow_instances').where({ tenant_id: tenantId, id: workflowInstanceId }).first('created_by');
+  // A submitter cannot decide their own document as someone's cover.
+  const recipients = (await resolveStageRecipientEmails(tenantId, stage, conn)).filter(
+    (recipient) => !(recipient.awayName && recipient.userId === instance?.created_by),
+  );
   const { subject, body } = TEMPLATES[templateName](context);
   // One at a time: a transaction has a single connection, which cannot run
   // overlapping queries.
   for (const r of recipients) {
-    await enqueueNotification(tenantId, workflowInstanceId, r.email, subject, body, r.userId, conn);
+    await enqueueNotification(tenantId, workflowInstanceId, r.email, subject, withCoverNote(body, r), r.userId, conn);
   }
 }
 
@@ -100,6 +125,17 @@ async function notifyUser(tenantId, workflowInstanceId, templateName, userId, co
   }
   const { subject, body } = TEMPLATES[templateName](context);
   await enqueueNotification(tenantId, workflowInstanceId, user.email, subject, body, user.id, conn);
+}
+
+// For work given to one person by name: whoever covers for them hears too.
+async function notifyAssignee(tenantId, instance, templateName, userId, context, conn = db) {
+  await notifyUser(tenantId, instance.id, templateName, userId, context, conn);
+  const { subject, body } = TEMPLATES[templateName](context);
+  for (const delegate of await listActiveDelegates(tenantId, [userId], conn)) {
+    if (delegate.userId !== instance.created_by) {
+      await enqueueNotification(tenantId, instance.id, delegate.email, subject, withCoverNote(body, delegate), delegate.userId, conn);
+    }
+  }
 }
 
 async function notifyEmails(tenantId, workflowInstanceId, templateName, emails, context) {
@@ -233,6 +269,7 @@ async function markAllNotificationsAsRead(tenantId, userId) {
 module.exports = {
   notifyStage,
   notifyUser,
+  notifyAssignee,
   notifyEmails,
   resolveStageRecipientEmails,
   listNotificationsForUser,

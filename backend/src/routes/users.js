@@ -3,6 +3,7 @@ const express = require('express');
 const { authenticate } = require('../middleware/auth');
 const { listVisibleUsers } = require('../services/visibilityService');
 const { updateOwnProfile } = require('../services/userService');
+const { listOwnCovers, createCover, endCover } = require('../services/leaveCoverService');
 
 const router = express.Router();
 
@@ -23,6 +24,34 @@ router.patch('/me', async (req, res, next) => {
       newPassword: req.body.newPassword,
     });
     res.status(200).json(user);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/me/leave', async (req, res, next) => {
+  try {
+    res.status(200).json(await listOwnCovers(req.user.tenantId, req.user.userId));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.post('/me/leave', async (req, res, next) => {
+  try {
+    const { delegateId, startsAt, endsAt, timeZone } = req.body;
+    const input = { userId: req.user.userId, delegateId, startsAt, endsAt, timeZone };
+    const cover = await createCover(req.user.tenantId, req.user, input);
+    res.status(201).json(cover);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/me/leave/:id', async (req, res, next) => {
+  try {
+    await endCover(req.user.tenantId, req.params.id, req.user.userId);
+    res.status(204).end();
   } catch (err) {
     next(err);
   }

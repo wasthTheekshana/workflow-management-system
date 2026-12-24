@@ -1,5 +1,6 @@
 import { apiFetch, apiFetchBlob } from './client';
 import type { ContentFormat } from './templateFiles';
+import type { VisibleUser } from './users';
 
 export interface WorkflowInstance {
   id: string;
@@ -50,6 +51,8 @@ export interface EligibleApproverStatus {
   decision: 'approved' | 'rejected' | null;
   comment: string | null;
   approvedAt: string | null;
+  // Set when a colleague approved for this person during their leave.
+  actedByEmail: string | null;
 }
 
 export interface StageApprovalsSummary {
@@ -68,12 +71,15 @@ export interface InstanceWithStage extends WorkflowInstance {
   contentFormat: ContentFormat;
   workflowStages?: StageInfo[];
   stageApprovals?: StageApprovalsSummary;
+  // The colleague on leave in whose name the user can act here.
+  actingFor: VisibleUser | null;
 }
 
 export interface TaskListItem extends WorkflowInstance {
   document_type_name: string;
   currentStage?: StageInfo;
   has_approved?: boolean;
+  covering_for?: VisibleUser | null;
 }
 
 export interface MyTasksResponse {
@@ -99,6 +105,8 @@ export interface StageAction {
   from_stage_order: number | null;
   to_stage_order: number | null;
   actor_id: string;
+  actor_name: string | null;
+  on_behalf_of_name: string | null;
   comment: string | null;
   created_at: string;
 }

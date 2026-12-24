@@ -40,6 +40,12 @@ async function closeSession(tenantId, instanceId, documentKey, conn = db) {
   await sessionQuery(tenantId, instanceId, documentKey, conn).del();
 }
 
+// For when the document leaves the editor's hands: whoever has it next must
+// not wait for edits that can no longer be saved.
+async function forgetSessions(instance, conn) {
+  await conn('document_edit_sessions').where({ tenant_id: instance.tenant_id, workflow_instance_id: instance.id }).del();
+}
+
 async function recordSessionSaved(tenantId, instanceId, documentKey, conn = db) {
   await sessionQuery(tenantId, instanceId, documentKey, conn).update({ pending_save_ref: null, save_failure: null });
 }
@@ -132,6 +138,7 @@ module.exports = {
   stageVisit,
   openSession,
   closeSession,
+  forgetSessions,
   recordSessionSaved,
   recordSessionSaveFailed,
   hasUndeliveredSave,

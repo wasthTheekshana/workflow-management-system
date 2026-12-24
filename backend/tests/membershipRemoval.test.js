@@ -69,6 +69,19 @@ describe('leaving a role or group', () => {
     expect(await claimant(instanceId)).toBeNull();
   });
 
+  it('cannot claim a document while they are being deactivated', async () => {
+    const { instanceId } = await setUp('group');
+    const deactivation = await db.transaction();
+    await deactivation('users').where({ id: member.id }).update({ is_active: false });
+
+    const claim = act(instanceId, 'claim').then((response) => response);
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    await deactivation.commit();
+
+    expect((await claim).status).toBe(403);
+    expect(await claimant(instanceId)).toBeNull();
+  });
+
   it('leaves a document alone that an admin gave them in person', async () => {
     const { instanceId, memberUrl } = await setUp('role');
     await request(app).post(`/admin/instances/${instanceId}/reassign`).set(admin.auth).send({ userId: member.id });

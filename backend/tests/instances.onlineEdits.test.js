@@ -285,6 +285,15 @@ describe('taking a document away from someone', () => {
     expect(await getVersions(id)).toHaveLength(0);
   });
 
+  it('does not leave the next person waiting for those edits', async () => {
+    const id = await startDocument();
+    await openEditor(id);
+    onForceSave = () => 0;
+    await quietly(() => request(app).post(`/admin/instances/${id}/reassign`).set(admin.auth).send({ userId: approver.id }));
+
+    expect((await forward(id, approver)).status).toBe(200);
+  });
+
   it('is not blocked for an admin who releases it, but is for the person themselves', async () => {
     const [group] = await db('groups').insert({ tenant_id: tenantId, name: `Release ${Date.now()}` }).returning('*');
     await db('user_groups').insert({ tenant_id: tenantId, group_id: group.id, user_id: editor.id });

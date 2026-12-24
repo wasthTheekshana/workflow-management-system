@@ -6,7 +6,7 @@ const { assertAllowedUpload } = require('../utils/fileValidation');
 const { saveUploadedFile } = require('./fileStorageService');
 const { notifyStage, notifyUser } = require('./notificationService');
 const { listVisibleUsers, listVisibleGroups } = require('./visibilityService');
-const { saveOpenEdits } = require('./editSessionService');
+const { saveOpenEdits, forgetSessions } = require('./editSessionService');
 
 const ADHOC_ASSIGNEE_TYPES = ['user', 'group'];
 const ADHOC_DEFAULT_ALLOWED_ACTIONS = ['forward', 'send_back', 'reject'];
@@ -462,7 +462,10 @@ async function claimInstance(tenantId, userId, instanceId) {
     }
     // Held until the claim is saved, so that removing or deactivating this
     // person at the same moment either comes first or finds the claim.
-    await trx('users').where({ tenant_id: tenantId, id: userId }).forShare().first('id');
+    const claimant = await trx('users').where({ tenant_id: tenantId, id: userId }).forShare().first('is_active');
+    if (!claimant || !claimant.is_active) {
+      throw new AppError(403, 'This user has been deactivated');
+    }
     const memberships = stage.assignee_type === 'role' ? 'user_roles' : 'user_groups';
     await trx(memberships).where({ tenant_id: tenantId, user_id: userId }).forShare().select('user_id');
     if (!(await isUserEligibleApprover(tenantId, stage, userId, trx))) {
@@ -535,6 +538,7 @@ async function unclaimInstance(tenantId, userId, instanceId, isAdmin = false) {
     if (instance.claimed_by !== userId && !isAdmin) {
       throw new AppError(403, 'You are not the claimant of this instance');
     }
+    await forgetSessions(instance, trx);
 
     const [updated] = await trx('workflow_instances')
       .where({ tenant_id: tenantId, id: instanceId })
@@ -1033,6 +1037,7 @@ async function reassignInstance(tenantId, adminId, instanceId, targetUserId, com
       .where({ tenant_id: tenantId, id: instanceId })
       .update({ claimed_by: targetUserId })
       .returning('*');
+    if (targetUserId !== instance.claimed_by) await forgetSessions(instance, trx);
 
     await trx('stage_actions').insert({
       tenant_id: tenantId,
@@ -1096,6 +1101,7 @@ async function cancelInstance(tenantId, userId, isAdmin, instanceId, comment) {
 }
 
 async function releaseClaim(trx, instance, adminId, comment) {
+  await forgetSessions(instance, trx);
   await trx('workflow_instances').where({ tenant_id: instance.tenant_id, id: instance.id }).update({ claimed_by: null });
   await trx('stage_actions').insert({
     tenant_id: instance.tenant_id,

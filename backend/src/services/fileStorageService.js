@@ -107,6 +107,16 @@ async function sendStoredFile(res, key, downloadName) {
   });
 }
 
+async function readStoredFile(key) {
+  if (driver === 's3') {
+    assertSafeKey(key);
+    const { GetObjectCommand } = require('@aws-sdk/client-s3');
+    const object = await getS3().send(new GetObjectCommand({ Bucket: config.storage.s3.bucket, Key: key }));
+    return Buffer.from(await object.Body.transformToByteArray());
+  }
+  return fs.readFile(resolveLocalPath(key));
+}
+
 async function deleteStoredFile(key) {
   if (driver === 's3') {
     assertSafeKey(key);
@@ -117,4 +127,4 @@ async function deleteStoredFile(key) {
   await fs.unlink(resolveLocalPath(key));
 }
 
-module.exports = { saveUploadedFile, sendStoredFile, deleteStoredFile, STORAGE_ROOT };
+module.exports = { saveUploadedFile, sendStoredFile, readStoredFile, deleteStoredFile, STORAGE_ROOT };

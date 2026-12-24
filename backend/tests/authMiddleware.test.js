@@ -1,8 +1,10 @@
 const express = require('express');
 const request = require('supertest');
+const db = require('../src/config/db');
 const { authenticate } = require('../src/middleware/auth');
 const errorHandler = require('../src/middleware/errorHandler');
 const { signToken } = require('../src/utils/jwt');
+const { createTenant, createUser, removeTenants } = require('./helpers/fixtures');
 
 function buildTestApp() {
   const app = express();
@@ -15,6 +17,18 @@ function buildTestApp() {
 
 describe('authenticate middleware', () => {
   const app = buildTestApp();
+  let tenantId;
+  let user;
+
+  beforeAll(async () => {
+    tenantId = await createTenant();
+    user = await createUser(tenantId, { isAdmin: true });
+  });
+
+  afterAll(async () => {
+    await removeTenants(tenantId);
+    await db.destroy();
+  });
 
   it('rejects requests with no authorization header', async () => {
     const response = await request(app).get('/protected');
@@ -34,9 +48,14 @@ describe('authenticate middleware', () => {
   });
 
   it('accepts a valid bearer token and attaches req.user', async () => {
-    const token = signToken({ sub: 'user-1', tenant_id: 'tenant-1', is_admin: true });
-    const response = await request(app).get('/protected').set('Authorization', `Bearer ${token}`);
+    const response = await request(app).get('/protected').set(user.auth);
     expect(response.status).toBe(200);
-    expect(response.body.user).toEqual({ userId: 'user-1', tenantId: 'tenant-1', isAdmin: true });
+    expect(response.body.user).toEqual({ userId: user.id, tenantId, isAdmin: true });
+  });
+
+  it('rejects a correctly signed token for a user that does not exist', async () => {
+    const token = signToken({ sub: tenantId, tenant_id: tenantId, is_admin: true });
+    const response = await request(app).get('/protected').set('Authorization', `Bearer ${token}`);
+    expect(response.status).toBe(401);
   });
 });

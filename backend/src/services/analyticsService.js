@@ -13,13 +13,30 @@ const db = require('../config/db');
 async function getWorkflowAnalytics(tenantId, options = {}) {
   const { workflowTemplateId, startDate, endDate } = options;
 
+  // Documents started before a workflow was edited point at a frozen copy of
+  // it; report them under the workflow the admin knows.
+  const copies = await db('workflow_templates')
+    .where({ tenant_id: tenantId })
+    .whereNotNull('source_template_id')
+    .select('id', 'source_template_id');
+  const sourceOfCopy = new Map(copies.map((c) => [c.id, c.source_template_id]));
+  const toLiveTemplate = (row) => ({
+    ...row,
+    workflow_template_id: sourceOfCopy.get(row.workflow_template_id) || row.workflow_template_id,
+  });
+  const templateFamily = [
+    workflowTemplateId,
+    ...copies.filter((c) => c.source_template_id === workflowTemplateId).map((c) => c.id),
+  ];
+
   // Base query for workflow instances
   let instancesQuery = db('workflow_instances')
     .where('workflow_instances.tenant_id', tenantId);
 
   if (workflowTemplateId) {
-    instancesQuery = instancesQuery.where('workflow_instances.workflow_template_id', workflowTemplateId);
+    instancesQuery = instancesQuery.whereIn('workflow_instances.workflow_template_id', templateFamily);
   }
+
   if (startDate) {
     instancesQuery = instancesQuery.where('workflow_instances.created_at', '>=', new Date(startDate));
   }
@@ -27,10 +44,10 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
     instancesQuery = instancesQuery.where('workflow_instances.created_at', '<=', new Date(endDate));
   }
 
-  const instances = await instancesQuery.select('*');
+  const instances = (await instancesQuery.select('*')).map(toLiveTemplate);
 
   // Query workflow templates
-  let templatesQuery = db('workflow_templates').where({ tenant_id: tenantId });
+  let templatesQuery = db('workflow_templates').where({ tenant_id: tenantId, source_template_id: null });
   if (workflowTemplateId) {
     templatesQuery = templatesQuery.where({ id: workflowTemplateId });
   }
@@ -44,7 +61,7 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
   if (workflowTemplateId) {
     stagesQuery = stagesQuery.where('workflow_stages.workflow_template_id', workflowTemplateId);
   }
-  const stages = await stagesQuery.select('*');
+  const stages = (await stagesQuery.select('*')).filter((stage) => !sourceOfCopy.has(stage.workflow_template_id));
 
   // Query stage actions for turnaround time calculation
   let actionsQuery = db('stage_actions')
@@ -53,7 +70,7 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
     .whereIn('stage_actions.action_type', ['forward', 'send_back', 'reject']);
 
   if (workflowTemplateId) {
-    actionsQuery = actionsQuery.where('workflow_instances.workflow_template_id', workflowTemplateId);
+    actionsQuery = actionsQuery.whereIn('workflow_instances.workflow_template_id', templateFamily);
   }
   if (startDate) {
     actionsQuery = actionsQuery.where('stage_actions.created_at', '>=', new Date(startDate));
@@ -62,11 +79,11 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
     actionsQuery = actionsQuery.where('stage_actions.created_at', '<=', new Date(endDate));
   }
 
-  const transitionActions = await actionsQuery.select(
+  const transitionActions = (await actionsQuery.select(
     'stage_actions.*',
     'workflow_instances.workflow_template_id',
     'workflow_instances.created_at as instance_created_at'
-  ).orderBy('stage_actions.created_at', 'asc');
+  ).orderBy('stage_actions.created_at', 'asc')).map(toLiveTemplate);
 
   // Pre-fetch all actions per instance to compute stage dwell times accurately
   const instanceActionsMap = new Map();

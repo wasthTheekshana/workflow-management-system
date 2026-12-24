@@ -90,11 +90,17 @@ describe('cancelling / aborting workflow instances', () => {
 
     const res = await request(app)
       .post(`/instances/${instanceId}/cancel`)
-      .set('Authorization', `Bearer ${outsiderToken}`)
-      .send({ comment: 'Malicious cancel attempt' });
+      .set('Authorization', `Bearer ${reviewerToken}`)
+      .send({ comment: 'Not mine to cancel' });
 
     expect(res.status).toBe(403);
     expect(res.body.error).toMatch(/only the submitter or an admin/i);
+
+    const outsiderRes = await request(app)
+      .post(`/instances/${instanceId}/cancel`)
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .send({ comment: 'Malicious cancel attempt' });
+    expect(outsiderRes.status).toBe(403);
   });
 
   it('allows the creator to cancel their own in-progress instance', async () => {

@@ -3,7 +3,7 @@ const db = require('../config/db');
 
 async function listVisibleUsers(tenantId, userId, isAdmin) {
   if (isAdmin) {
-    return db('users').where({ tenant_id: tenantId }).select('id', 'email', 'full_name').orderBy('email');
+    return db('users').where({ tenant_id: tenantId, is_active: true }).select('id', 'email', 'full_name').orderBy('email');
   }
 
   const sharedGroupIds = (
@@ -23,7 +23,7 @@ async function listVisibleUsers(tenantId, userId, isAdmin) {
 
   const visibleIds = Array.from(new Set([userId, ...groupMateIds]));
 
-  return db('users').where({ tenant_id: tenantId }).whereIn('id', visibleIds).select('id', 'email', 'full_name').orderBy('email');
+  return db('users').where({ tenant_id: tenantId, is_active: true }).whereIn('id', visibleIds).select('id', 'email', 'full_name').orderBy('email');
 }
 
 async function listVisibleGroups(tenantId, userId, isAdmin) {

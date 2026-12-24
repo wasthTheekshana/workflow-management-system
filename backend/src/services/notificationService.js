@@ -36,16 +36,18 @@ const TEMPLATES = {
   }),
 };
 
-async function resolveStageRecipientEmails(tenantId, stage) {
+// `conn` lets a workflow action queue its notifications inside its own
+// transaction, so they are sent if and only if the action is saved.
+async function resolveStageRecipientEmails(tenantId, stage, conn = db) {
   if (stage.assignee_type === 'user') {
-    const user = await db('users').where({ tenant_id: tenantId, id: stage.assignee_user_id }).first();
+    const user = await conn('users').where({ tenant_id: tenantId, id: stage.assignee_user_id, is_active: true }).first();
     return user ? [{ email: user.email, userId: user.id }] : [];
   }
 
   if (stage.assignee_type === 'group') {
-    const query = db('user_groups')
+    const query = conn('user_groups')
       .join('users', 'users.id', 'user_groups.user_id')
-      .where({ 'user_groups.tenant_id': tenantId, 'user_groups.group_id': stage.assignee_group_id });
+      .where({ 'user_groups.tenant_id': tenantId, 'user_groups.group_id': stage.assignee_group_id, 'users.is_active': true });
     if (stage.assignee_group_level) {
       query.andWhere('user_groups.level', stage.assignee_group_level);
     }
@@ -54,9 +56,9 @@ async function resolveStageRecipientEmails(tenantId, stage) {
   }
 
   if (stage.assignee_type === 'role') {
-    const roleHolders = await db('user_roles')
+    const roleHolders = await conn('user_roles')
       .join('users', 'users.id', 'user_roles.user_id')
-      .where({ 'user_roles.tenant_id': tenantId, 'user_roles.role_id': stage.assignee_role_id })
+      .where({ 'user_roles.tenant_id': tenantId, 'user_roles.role_id': stage.assignee_role_id, 'users.is_active': true })
       .select('users.email', 'users.id as userId');
     return roleHolders.map((row) => ({ email: row.email, userId: row.userId }));
   }
@@ -64,8 +66,8 @@ async function resolveStageRecipientEmails(tenantId, stage) {
   return [];
 }
 
-async function enqueueNotification(tenantId, workflowInstanceId, recipientEmail, subject, body, recipientUserId = null) {
-  await db('notifications').insert({
+async function enqueueNotification(tenantId, workflowInstanceId, recipientEmail, subject, body, recipientUserId = null, conn = db) {
+  await conn('notifications').insert({
     tenant_id: tenantId,
     workflow_instance_id: workflowInstanceId,
     recipient_email: recipientEmail,
@@ -77,23 +79,23 @@ async function enqueueNotification(tenantId, workflowInstanceId, recipientEmail,
   });
 }
 
-async function notifyStage(tenantId, workflowInstanceId, templateName, stage, context) {
-  const recipients = await resolveStageRecipientEmails(tenantId, stage);
+async function notifyStage(tenantId, workflowInstanceId, templateName, stage, context, conn = db) {
+  const recipients = await resolveStageRecipientEmails(tenantId, stage, conn);
   const { subject, body } = TEMPLATES[templateName](context);
-  await Promise.all(
-    recipients.map((r) =>
-      enqueueNotification(tenantId, workflowInstanceId, r.email, subject, body, r.userId)
-    )
-  );
+  // One at a time: a transaction has a single connection, which cannot run
+  // overlapping queries.
+  for (const r of recipients) {
+    await enqueueNotification(tenantId, workflowInstanceId, r.email, subject, body, r.userId, conn);
+  }
 }
 
-async function notifyUser(tenantId, workflowInstanceId, templateName, userId, context) {
-  const user = await db('users').where({ tenant_id: tenantId, id: userId }).first();
+async function notifyUser(tenantId, workflowInstanceId, templateName, userId, context, conn = db) {
+  const user = await conn('users').where({ tenant_id: tenantId, id: userId }).first();
   if (!user) {
     return;
   }
   const { subject, body } = TEMPLATES[templateName](context);
-  await enqueueNotification(tenantId, workflowInstanceId, user.email, subject, body, user.id);
+  await enqueueNotification(tenantId, workflowInstanceId, user.email, subject, body, user.id, conn);
 }
 
 async function notifyEmails(tenantId, workflowInstanceId, templateName, emails, context) {

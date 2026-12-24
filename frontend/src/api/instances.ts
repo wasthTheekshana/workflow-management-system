@@ -188,23 +188,32 @@ export function getCurrentContent(id: string): Promise<{ content: unknown }> {
   return apiFetch(`/instances/${id}/current-content`);
 }
 
-export function forwardInstance(id: string, comment?: string): Promise<WorkflowInstance> {
-  return apiFetch(`/instances/${id}/forward`, { method: 'POST', body: JSON.stringify({ comment }) });
+// expectedStageOrder is the stage the user was looking at. The server refuses
+// the action if the document has moved on since.
+export function forwardInstance(id: string, expectedStageOrder: number, comment?: string): Promise<WorkflowInstance> {
+  return apiFetch(`/instances/${id}/forward`, {
+    method: 'POST',
+    body: JSON.stringify({ comment, expectedStageOrder }),
+  });
 }
 
 export function sendBackInstance(
   id: string,
+  expectedStageOrder: number,
   comment?: string,
   targetStageOrder?: number,
 ): Promise<WorkflowInstance> {
   return apiFetch(`/instances/${id}/send-back`, {
     method: 'POST',
-    body: JSON.stringify({ comment, targetStageOrder }),
+    body: JSON.stringify({ comment, targetStageOrder, expectedStageOrder }),
   });
 }
 
-export function rejectInstance(id: string, comment?: string): Promise<WorkflowInstance> {
-  return apiFetch(`/instances/${id}/reject`, { method: 'POST', body: JSON.stringify({ comment }) });
+export function rejectInstance(id: string, expectedStageOrder: number, comment?: string): Promise<WorkflowInstance> {
+  return apiFetch(`/instances/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ comment, expectedStageOrder }),
+  });
 }
 
 export function resubmitInstance(id: string): Promise<WorkflowInstance> {

@@ -9,7 +9,7 @@ async function createWorkflowTemplate(tenantId, name) {
 }
 
 async function listWorkflowTemplates(tenantId) {
-  return db('workflow_templates').where({ tenant_id: tenantId, is_adhoc: false }).orderBy('created_at', 'desc');
+  return db('workflow_templates').where({ tenant_id: tenantId, is_adhoc: false, source_template_id: null }).orderBy('created_at', 'desc');
 }
 
 async function getWorkflowTemplate(tenantId, workflowTemplateId) {
@@ -54,6 +54,9 @@ async function validateStageAssignment(
     if (!user) {
       throw new AppError(400, 'assigneeUserId does not belong to this tenant');
     }
+    if (!user.is_active) {
+      throw new AppError(400, 'This user has been deactivated');
+    }
   } else if (assigneeType === 'role') {
     assertUuid(assigneeRoleId, 'assigneeRoleId');
     const role = await db('roles').where({ tenant_id: tenantId, id: assigneeRoleId }).first();
@@ -82,10 +85,50 @@ async function validateStageAssignment(
   return actions;
 }
 
+// Runs a change to a template's stages. If any document already uses the
+// template, its current stages are first copied to a frozen template and those
+// documents are pointed at the copy: approval rules never change midway
+// through a document. Only documents started afterwards see the edit.
+function editTemplateStages(tenantId, workflowTemplateId, edit) {
+  return db.transaction(async (trx) => {
+    const template = await trx('workflow_templates')
+      .where({ tenant_id: tenantId, id: workflowTemplateId, source_template_id: null })
+      .forUpdate()
+      .first();
+    if (!template) {
+      throw new AppError(404, 'Workflow template not found');
+    }
+
+    const inUse = await trx('workflow_instances')
+      .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId })
+      .first('id');
+    if (inUse) {
+      const [frozen] = await trx('workflow_templates')
+        .insert({ tenant_id: tenantId, name: template.name, source_template_id: template.id })
+        .returning('id');
+      const stages = await trx('workflow_stages').where({ tenant_id: tenantId, workflow_template_id: template.id });
+      if (stages.length > 0) {
+        await trx('workflow_stages').insert(
+          stages.map(({ id, ...stage }) => ({
+            ...stage,
+            workflow_template_id: frozen.id,
+            allowed_actions: JSON.stringify(stage.allowed_actions),
+          })),
+        );
+      }
+      await trx('workflow_instances')
+        .where({ tenant_id: tenantId, workflow_template_id: template.id })
+        .update({ workflow_template_id: frozen.id });
+    }
+
+    return edit(trx);
+  });
+}
+
 async function addWorkflowStage(tenantId, workflowTemplateId, input) {
   assertUuid(workflowTemplateId, 'workflowTemplateId');
   const workflowTemplate = await db('workflow_templates')
-    .where({ tenant_id: tenantId, id: workflowTemplateId })
+    .where({ tenant_id: tenantId, id: workflowTemplateId, source_template_id: null })
     .first();
   if (!workflowTemplate) {
     throw new AppError(404, 'Workflow template not found');
@@ -135,7 +178,7 @@ async function addWorkflowStage(tenantId, workflowTemplateId, input) {
     throw new AppError(400, `stageOrder ${stageOrder} already exists on this workflow template`);
   }
 
-  const [stage] = await db('workflow_stages')
+  const [stage] = await editTemplateStages(tenantId, workflowTemplateId, (trx) => trx('workflow_stages')
     .insert({
       tenant_id: tenantId,
       workflow_template_id: workflowTemplateId,
@@ -153,17 +196,14 @@ async function addWorkflowStage(tenantId, workflowTemplateId, input) {
       sla_hours: parsedSlaHours,
       consensus_type: validConsensusType,
     })
-    .returning('*');
+    .returning('*'));
 
   return stage;
 }
 
-// Updates an existing stage's name/assignee/allowed actions in place. Since
-// running instances resolve their current stage live by
-// (workflow_template_id, stage_order) rather than snapshotting it at start
-// time, this immediately re-points any in-progress instance currently
-// sitting at this stage to the new assignee — the same "reassign" effect an
-// admin gets from rebuilding the template, without needing to.
+// Updates an existing stage. Documents already running keep the stages they
+// started with (see editTemplateStages); to move one of those to a different
+// person, an admin reassigns it from All Instances.
 async function updateWorkflowStage(tenantId, workflowTemplateId, stageOrder, input) {
   assertUuid(workflowTemplateId, 'workflowTemplateId');
   if (!Number.isInteger(stageOrder) || stageOrder < 1) {
@@ -171,8 +211,14 @@ async function updateWorkflowStage(tenantId, workflowTemplateId, stageOrder, inp
   }
 
   const existingStage = await db('workflow_stages')
-    .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: stageOrder })
-    .first();
+    .join('workflow_templates', 'workflow_templates.id', 'workflow_stages.workflow_template_id')
+    .where({
+      'workflow_stages.tenant_id': tenantId,
+      'workflow_stages.workflow_template_id': workflowTemplateId,
+      'workflow_stages.stage_order': stageOrder,
+      'workflow_templates.source_template_id': null,
+    })
+    .first('workflow_stages.id');
   if (!existingStage) {
     throw new AppError(404, 'Stage not found');
   }
@@ -209,7 +255,7 @@ async function updateWorkflowStage(tenantId, workflowTemplateId, stageOrder, inp
     parsedSlaHours = num;
   }
 
-  const [stage] = await db('workflow_stages')
+  const [stage] = await editTemplateStages(tenantId, workflowTemplateId, (trx) => trx('workflow_stages')
     .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: stageOrder })
     .update({
       name,
@@ -225,7 +271,7 @@ async function updateWorkflowStage(tenantId, workflowTemplateId, stageOrder, inp
       sla_hours: parsedSlaHours,
       consensus_type: validConsensusType,
     })
-    .returning('*');
+    .returning('*'));
 
   return stage;
 }

@@ -22,6 +22,11 @@ async function login(email, password) {
     throw new AppError(401, INVALID_CREDENTIALS_MESSAGE);
   }
 
+  // Checked after the password, so only its owner learns the account's state.
+  if (!user.is_active) {
+    throw new AppError(401, 'This account has been deactivated. Contact your administrator.');
+  }
+
   const token = signToken({
     sub: user.id,
     tenant_id: user.tenant_id,
@@ -37,7 +42,7 @@ function hashToken(rawToken) {
 
 async function requestPasswordReset(email, sendMail = transporter.sendMail.bind(transporter)) {
   const user = await db('users').where({ email }).first();
-  if (!user) {
+  if (!user || !user.is_active) {
     return;
   }
 

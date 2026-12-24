@@ -1,50 +1,9 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertRequiredString } = require('../utils/validation');
-const { canAct } = require('../utils/workflowAuthorization');
 const { getInstanceDetail } = require('./workflowInstanceService');
+const { isInvolvedInInstance } = require('./instanceAccessService');
 const { notifyEmails, resolveStageRecipientEmails } = require('./notificationService');
-
-async function isInvolvedInInstance(tenantId, instance, stage, userId, isAdmin) {
-  if (isAdmin) {
-    return true;
-  }
-  if (instance.created_by === userId) {
-    return true;
-  }
-
-  const hasActed = await db('stage_actions')
-    .where({ tenant_id: tenantId, workflow_instance_id: instance.id, actor_id: userId })
-    .first();
-  if (hasActed) {
-    return true;
-  }
-
-  if (canAct(stage, instance, userId)) {
-    return true;
-  }
-
-  if (instance.status === 'in_progress' && !instance.claimed_by) {
-    if (stage.assignee_type === 'role') {
-      const hasRole = await db('user_roles')
-        .where({ tenant_id: tenantId, user_id: userId, role_id: stage.assignee_role_id })
-        .first();
-      if (hasRole) {
-        return true;
-      }
-    }
-    if (stage.assignee_type === 'group') {
-      const isMember = await db('user_groups')
-        .where({ tenant_id: tenantId, user_id: userId, group_id: stage.assignee_group_id })
-        .first();
-      if (isMember) {
-        return true;
-      }
-    }
-  }
-
-  return false;
-}
 
 function toCommentDto(row) {
   return {
@@ -115,8 +74,8 @@ async function addComment(tenantId, userId, isAdmin, instanceId, body) {
           recipientEmails.add(claimant.email);
         }
       } else {
-        const stageEmails = await resolveStageRecipientEmails(tenantId, stage);
-        stageEmails.forEach((email) => recipientEmails.add(email));
+        const stageRecipients = await resolveStageRecipientEmails(tenantId, stage);
+        stageRecipients.forEach((recipient) => recipientEmails.add(recipient.email));
       }
     }
 
@@ -142,4 +101,4 @@ async function addComment(tenantId, userId, isAdmin, instanceId, body) {
   });
 }
 
-module.exports = { listComments, addComment, isInvolvedInInstance };
+module.exports = { listComments, addComment };

@@ -405,7 +405,7 @@ export function AdminInstancesPage() {
                   className="mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2 text-sm focus:border-blue-500 focus:outline-none"
                 >
                   <option value="">Select a user...</option>
-                  {users?.map((u) => (
+                  {users?.filter((u) => u.is_active).map((u) => (
                     <option key={u.id} value={u.id}>
                       {u.full_name ? `${u.full_name} (${u.email})` : u.email}
                       {u.is_admin ? ' [Admin]' : ''}

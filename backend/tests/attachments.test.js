@@ -52,7 +52,7 @@ describe('multi-file supporting attachments', () => {
     await request(app)
       .post(`/admin/workflow-templates/${workflowTemplateId}/stages`)
       .set('Authorization', `Bearer ${adminToken}`)
-      .send({ stageOrder: 1, name: 'Initial Review', assigneeType: 'user', assigneeUserId: USER1_ID });
+      .send({ stageOrder: 1, name: 'Initial Review', assigneeType: 'user', assigneeUserId: USER2_ID });
 
     const documentType = await request(app)
       .post('/admin/document-types')

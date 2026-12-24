@@ -64,10 +64,16 @@ export function InstanceDetailPage() {
   const [sendBackComment, setSendBackComment] = useState('');
   const [isDiffModalOpen, setIsDiffModalOpen] = useState(false);
 
-  const { data: detail, isLoading } = useQuery({
+  const {
+    data: detail,
+    isLoading,
+    error: detailError,
+  } = useQuery({
     queryKey: ['instance', id],
     queryFn: () => getInstance(id!),
     enabled: Boolean(id),
+    // A refusal (403/404) will not change on retry; show it straight away.
+    retry: (failureCount, err) => !(err instanceof ApiError) && failureCount < 3,
   });
   const { data: history } = useQuery({
     queryKey: ['instanceHistory', id],
@@ -103,6 +109,7 @@ export function InstanceDetailPage() {
 
   function onError(err: unknown, fallback: string) {
     setError(err instanceof ApiError ? err.message : fallback);
+    if (err instanceof ApiError && err.status === 409) invalidateAll();
   }
 
   const claimMutation = useMutation({
@@ -130,7 +137,7 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Upload failed'),
   });
   const forwardMutation = useMutation({
-    mutationFn: () => forwardInstance(id!, comment || undefined),
+    mutationFn: () => forwardInstance(id!, detail!.current_stage_order, comment || undefined),
     onSuccess: () => {
       setComment('');
       invalidateAll();
@@ -141,6 +148,7 @@ export function InstanceDetailPage() {
     mutationFn: () =>
       sendBackInstance(
         id!,
+        detail!.current_stage_order,
         sendBackComment.trim() || undefined,
         targetStageOrder !== null ? targetStageOrder : undefined
       ),
@@ -153,7 +161,7 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Failed to send back'),
   });
   const rejectMutation = useMutation({
-    mutationFn: () => rejectInstance(id!, comment || undefined),
+    mutationFn: () => rejectInstance(id!, detail!.current_stage_order, comment || undefined),
     onSuccess: () => {
       setComment('');
       invalidateAll();
@@ -227,7 +235,15 @@ export function InstanceDetailPage() {
   }
 
   if (isLoading) return <p className="text-sm text-gray-500">Loading...</p>;
-  if (!detail) return <p className="text-sm text-red-700">Instance not found.</p>;
+  if (!detail) {
+    return (
+      <p className="text-sm text-red-700">
+        {detailError instanceof ApiError && detailError.status === 403
+          ? 'You do not have access to this document. Only its submitter, its approvers and administrators can open it.'
+          : 'Instance not found.'}
+      </p>
+    );
+  }
 
   const instance = detail;
   const currentStage = detail.currentStage;

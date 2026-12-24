@@ -151,6 +151,10 @@ export function WorkflowTemplateDetailPage() {
       <h1 className="mb-4 text-xl font-bold">{workflowTemplate.name}</h1>
 
       <h2 className="mb-2 text-sm font-semibold text-gray-700">Stages</h2>
+      <p className="mb-2 text-sm text-gray-500">
+        Changes apply to documents started from now on. Documents already running keep the stages they started with; use
+        All Instances to reassign one of those.
+      </p>
       <ul className="mb-6 divide-y divide-gray-200 rounded border border-gray-200 bg-white">
         {workflowTemplate.stages.map((stage) => (
           <li key={stage.id} className="flex items-center justify-between px-4 py-3 text-sm">
@@ -255,7 +259,7 @@ export function WorkflowTemplateDetailPage() {
               className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
             >
               <option value="">Select a user</option>
-              {users?.map((user) => (
+              {users?.filter((user) => user.is_active).map((user) => (
                 <option key={user.id} value={user.id}>
                   {user.full_name ? `${user.full_name} (${user.email})` : user.email}
                 </option>

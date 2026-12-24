@@ -62,6 +62,8 @@ describe('validateEnv', () => {
       jwtSecret: 'b'.repeat(32),
       documentServerUrl: 'http://localhost:8082',
       callbackBaseUrl: 'http://host.docker.internal:3000',
+      internalUrl: '',
+      saveTimeoutMs: 15000,
     });
     expect(config.db).toEqual({
       host: 'localhost',

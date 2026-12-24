@@ -69,6 +69,10 @@ function validateEnv(env = process.env) {
       jwtSecret: env.ONLYOFFICE_JWT_SECRET,
       documentServerUrl: env.ONLYOFFICE_DOCUMENT_SERVER_URL || 'http://localhost:8082',
       callbackBaseUrl: env.ONLYOFFICE_CALLBACK_BASE_URL || 'http://host.docker.internal:3000',
+      // Where this server reaches the Document Server, when that differs from
+      // the address browsers use.
+      internalUrl: env.ONLYOFFICE_INTERNAL_URL || '',
+      saveTimeoutMs: parseInt(env.ONLYOFFICE_SAVE_TIMEOUT_MS || '15000', 10),
     },
     db: {
       host: env.DB_HOST,

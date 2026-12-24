@@ -51,6 +51,8 @@ services:
       DB_HOST: db
       DB_PORT: 5432
       STORAGE_DRIVER: s3
+      # The api asks OnlyOffice to save open edits before every approval.
+      ONLYOFFICE_INTERNAL_URL: http://workflow-onlyoffice
       # Migrate on every start; seed only creates the admin from ADMIN_* if missing.
       # The Dockerfile default CMD is overridden so nothing dev-only runs here.
     command: ["sh", "-c", "npx knex migrate:latest && node scripts/seed.js && node src/server.js"]

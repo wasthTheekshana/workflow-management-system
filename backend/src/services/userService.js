@@ -1,13 +1,14 @@
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
-const { assertRequiredString } = require('../utils/validation');
+const { assertUuid, assertRequiredString } = require('../utils/validation');
+const { releaseWorkOfDeactivatedUser } = require('./workflowInstanceService');
 
 const EMAIL_REGEX = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const MIN_PASSWORD_LENGTH = 8;
 
 async function listUsers(tenantId) {
-  return db('users').where({ tenant_id: tenantId }).select('id', 'email', 'full_name', 'is_admin').orderBy('email');
+  return db('users').where({ tenant_id: tenantId }).select('id', 'email', 'full_name', 'is_admin', 'is_active').orderBy('email');
 }
 
 async function createUser(tenantId, { email, password, fullName, isAdmin }) {
@@ -31,7 +32,7 @@ async function createUser(tenantId, { email, password, fullName, isAdmin }) {
         full_name: fullName || null,
         is_admin: Boolean(isAdmin),
       })
-      .returning(['id', 'email', 'full_name', 'is_admin']);
+      .returning(['id', 'email', 'full_name', 'is_admin', 'is_active']);
     return user;
   } catch (err) {
     if (err.code === '23505') {
@@ -39,6 +40,27 @@ async function createUser(tenantId, { email, password, fullName, isAdmin }) {
     }
     throw err;
   }
+}
+
+async function setUserActive(tenantId, adminId, userId, isActive) {
+  assertUuid(userId, 'userId');
+  if (typeof isActive !== 'boolean') {
+    throw new AppError(400, 'isActive must be true or false');
+  }
+  if (userId === adminId && !isActive) {
+    throw new AppError(400, 'You cannot deactivate your own account');
+  }
+
+  const [user] = await db('users')
+    .where({ tenant_id: tenantId, id: userId })
+    .update({ is_active: isActive })
+    .returning(['id', 'email', 'full_name', 'is_admin', 'is_active']);
+  if (!user) {
+    throw new AppError(404, 'User not found');
+  }
+
+  const blockedInstanceCount = isActive ? 0 : await releaseWorkOfDeactivatedUser(tenantId, userId, adminId);
+  return { ...user, blockedInstanceCount };
 }
 
 async function updateOwnProfile(tenantId, userId, { fullName, newPassword }) {
@@ -70,4 +92,4 @@ async function updateOwnProfile(tenantId, userId, { fullName, newPassword }) {
   return user;
 }
 
-module.exports = { listUsers, createUser, updateOwnProfile, MIN_PASSWORD_LENGTH };
+module.exports = { listUsers, createUser, setUserActive, updateOwnProfile, MIN_PASSWORD_LENGTH };

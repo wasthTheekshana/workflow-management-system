@@ -1,7 +1,7 @@
 const express = require('express');
 const { authenticate } = require('../../middleware/auth');
 const { requireAdmin } = require('../../middleware/requireAdmin');
-const { listUsers, createUser } = require('../../services/userService');
+const { listUsers, createUser, setUserActive } = require('../../services/userService');
 
 const router = express.Router();
 
@@ -25,6 +25,14 @@ router.post('/', async (req, res, next) => {
       isAdmin: req.body.isAdmin,
     });
     res.status(201).json(user);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.patch('/:id', async (req, res, next) => {
+  try {
+    res.status(200).json(await setUserActive(req.user.tenantId, req.user.userId, req.params.id, req.body.isActive));
   } catch (err) {
     next(err);
   }

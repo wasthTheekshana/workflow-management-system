@@ -3,7 +3,8 @@ const request = require('supertest');
 const { authenticate } = require('../src/middleware/auth');
 const { requireAdmin } = require('../src/middleware/requireAdmin');
 const errorHandler = require('../src/middleware/errorHandler');
-const { signToken } = require('../src/utils/jwt');
+const db = require('../src/config/db');
+const { createTenant, createUser, removeTenants } = require('./helpers/fixtures');
 
 function buildTestApp() {
   const app = express();
@@ -16,17 +17,27 @@ function buildTestApp() {
 
 describe('requireAdmin middleware', () => {
   const app = buildTestApp();
+  let tenantId;
+
+  beforeAll(async () => {
+    tenantId = await createTenant();
+  });
+
+  afterAll(async () => {
+    await removeTenants(tenantId);
+    await db.destroy();
+  });
 
   it('rejects a non-admin user with 403', async () => {
-    const token = signToken({ sub: 'user-1', tenant_id: 'tenant-1', is_admin: false });
-    const response = await request(app).get('/admin-only').set('Authorization', `Bearer ${token}`);
+    const user = await createUser(tenantId);
+    const response = await request(app).get('/admin-only').set(user.auth);
     expect(response.status).toBe(403);
     expect(response.body).toEqual({ error: 'Admin privileges required' });
   });
 
   it('allows an admin user through', async () => {
-    const token = signToken({ sub: 'user-1', tenant_id: 'tenant-1', is_admin: true });
-    const response = await request(app).get('/admin-only').set('Authorization', `Bearer ${token}`);
+    const admin = await createUser(tenantId, { isAdmin: true });
+    const response = await request(app).get('/admin-only').set(admin.auth);
     expect(response.status).toBe(200);
   });
 });

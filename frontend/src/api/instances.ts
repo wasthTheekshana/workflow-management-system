@@ -188,23 +188,37 @@ export function getCurrentContent(id: string): Promise<{ content: unknown }> {
   return apiFetch(`/instances/${id}/current-content`);
 }
 
-export function forwardInstance(id: string, comment?: string): Promise<WorkflowInstance> {
-  return apiFetch(`/instances/${id}/forward`, { method: 'POST', body: JSON.stringify({ comment }) });
+// What the user was looking at when deciding. The server refuses the action if
+// the document has moved on, or someone else has changed it, since.
+export interface SeenState {
+  expectedStageOrder: number;
+  expectedVersionNumber?: number;
+}
+
+export function forwardInstance(id: string, seen: SeenState, comment?: string): Promise<WorkflowInstance> {
+  return apiFetch(`/instances/${id}/forward`, {
+    method: 'POST',
+    body: JSON.stringify({ comment, ...seen }),
+  });
 }
 
 export function sendBackInstance(
   id: string,
+  seen: SeenState,
   comment?: string,
   targetStageOrder?: number,
 ): Promise<WorkflowInstance> {
   return apiFetch(`/instances/${id}/send-back`, {
     method: 'POST',
-    body: JSON.stringify({ comment, targetStageOrder }),
+    body: JSON.stringify({ comment, targetStageOrder, ...seen }),
   });
 }
 
-export function rejectInstance(id: string, comment?: string): Promise<WorkflowInstance> {
-  return apiFetch(`/instances/${id}/reject`, { method: 'POST', body: JSON.stringify({ comment }) });
+export function rejectInstance(id: string, seen: SeenState, comment?: string): Promise<WorkflowInstance> {
+  return apiFetch(`/instances/${id}/reject`, {
+    method: 'POST',
+    body: JSON.stringify({ comment, ...seen }),
+  });
 }
 
 export function resubmitInstance(id: string): Promise<WorkflowInstance> {

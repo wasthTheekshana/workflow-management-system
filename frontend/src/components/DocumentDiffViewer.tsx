@@ -96,7 +96,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
             <div>
               <h2 className="text-lg font-bold text-slate-900">Document Redline & Revision Diff</h2>
               <p className="text-xs text-slate-500">
-                Compare rich-text changes, edits, and word additions/deletions across approval stages
+                Compare text changes, edits, and word additions/deletions across approval stages
               </p>
             </div>
           </div>
@@ -214,7 +214,8 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
                   </div>
                   <h4 className="text-sm font-semibold text-slate-800">No Differences Detected</h4>
                   <p className="text-xs text-slate-500 mt-1">
-                    Version {diffResult.fromVersion} and Version {diffResult.toVersion} have identical text content.
+                    Version {diffResult.fromVersion} and Version {diffResult.toVersion} have identical text content. Changes to
+                    formatting or images are not compared.
                   </p>
                 </div>
               ) : viewMode === 'inline' ? (

@@ -56,7 +56,7 @@ export function GroupDetailPage() {
   if (!group) return <p className="text-sm text-red-700">Group not found.</p>;
 
   const memberIds = new Set(group.members.map((m) => m.id));
-  const availableUsers = users?.filter((u) => !memberIds.has(u.id)) ?? [];
+  const availableUsers = users?.filter((u) => u.is_active && !memberIds.has(u.id)) ?? [];
 
   return (
     <div className="max-w-2xl">

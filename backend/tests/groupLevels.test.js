@@ -187,7 +187,7 @@ describe('User Group Levels & Hierarchical Stage Assignment', () => {
       .post(`/instances/${instanceId}/claim`)
       .set('Authorization', `Bearer ${lvl1Token}`);
     expect(lvl1Claim.status).toBe(403);
-    expect(lvl1Claim.body.error).toContain('Level 2');
+    expect(lvl1Claim.body.error).toContain('not involved');
 
     // 8. Level 2 user checks "My Tasks" — SHOULD be eligible to claim
     const lvl2Tasks = await request(app)

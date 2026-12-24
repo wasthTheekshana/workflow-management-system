@@ -6,6 +6,7 @@ const { assertUuid } = require('../utils/validation');
 const { canAct } = require('../utils/workflowAuthorization');
 const { signDownloadToken } = require('../utils/downloadToken');
 const { getInstanceDetail, getCurrentFileInfo } = require('./workflowInstanceService');
+const { stageVisit } = require('./editSessionService');
 
 function buildDownloadUrl(relativePath) {
   const config = validateEnv();
@@ -32,10 +33,10 @@ function signOnlyOfficeConfig(unsignedConfig) {
 const CALLBACK_TOKEN_PURPOSE = 'onlyoffice-callback';
 const CALLBACK_TOKEN_EXPIRES_IN = '4h';
 
-function buildCallbackUrl(resourceType, resourceId, tenantId, actorUserId) {
+function buildCallbackUrl(resourceType, resourceId, tenantId, actorUserId, extraClaims = {}) {
   const config = validateEnv();
   const callbackToken = jwt.sign(
-    { purpose: CALLBACK_TOKEN_PURPOSE, resourceType, resourceId, tenantId, actorUserId },
+    { purpose: CALLBACK_TOKEN_PURPOSE, resourceType, resourceId, tenantId, actorUserId, ...extraClaims },
     config.onlyoffice.jwtSecret,
     { algorithm: 'HS256', expiresIn: CALLBACK_TOKEN_EXPIRES_IN },
   );
@@ -93,14 +94,20 @@ async function buildInstanceEditConfig(tenantId, instanceId, userId) {
   // Only an edit-mode session ever gets a callback token — a viewer must
   // never be able to force a save, and without a token scoped to this
   // resource there is nothing for a forged callback to present.
+  // People who open the same key share one live session, whose edits are saved
+  // under a single callback. Each editor therefore gets a key of their own per
+  // stage, so one person's edits are never saved as another's.
+  let key = `instance-${instanceId}-${versionLabel}`;
   if (mode === 'edit') {
-    editorConfig.callbackUrl = buildCallbackUrl('instances', instanceId, tenantId, userId);
+    const visit = stageVisit(instance);
+    editorConfig.callbackUrl = buildCallbackUrl('instances', instanceId, tenantId, userId, { visit });
+    key = `${key}-${visit}-${userId}`;
   }
 
   const unsignedConfig = {
     document: {
       fileType: 'docx',
-      key: `instance-${instanceId}-${versionLabel}`,
+      key,
       title: `${documentType.name}.docx`,
       url: buildDownloadUrl(relativePath),
     },

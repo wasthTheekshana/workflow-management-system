@@ -26,6 +26,7 @@ services:
       DB_HOST: postgres
       DB_PORT: 5432
       ONLYOFFICE_CALLBACK_BASE_URL: http://api:3000
+      ONLYOFFICE_INTERNAL_URL: http://onlyoffice
       CORS_ORIGINS: http://localhost:${FRONTEND_PORT:-5174}
       FRONTEND_BASE_URL: http://localhost:${FRONTEND_PORT:-5174}
     ports:

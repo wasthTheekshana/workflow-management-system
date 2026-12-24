@@ -63,13 +63,20 @@ export function InstanceDetailPage() {
   const [targetStageOrder, setTargetStageOrder] = useState<number | null>(null);
   const [sendBackComment, setSendBackComment] = useState('');
   const [isDiffModalOpen, setIsDiffModalOpen] = useState(false);
+  const [hasUnsentEdits, setHasUnsentEdits] = useState(false);
 
-  const { data: detail, isLoading } = useQuery({
+  const {
+    data: detail,
+    isLoading,
+    error: detailError,
+  } = useQuery({
     queryKey: ['instance', id],
     queryFn: () => getInstance(id!),
     enabled: Boolean(id),
+    // A refusal (403/404) will not change on retry; show it straight away.
+    retry: (failureCount, err) => !(err instanceof ApiError) && failureCount < 3,
   });
-  const { data: history } = useQuery({
+  const { data: history, isLoading: isHistoryLoading } = useQuery({
     queryKey: ['instanceHistory', id],
     queryFn: () => getInstanceHistory(id!),
     enabled: Boolean(id),
@@ -92,17 +99,31 @@ export function InstanceDetailPage() {
     enabled: Boolean(id),
   });
 
+  // Returned from onSuccess, so an action counts as pending until the page
+  // shows its result and nobody can act on, or type into, the old state.
   function invalidateAll() {
-    queryClient.invalidateQueries({ queryKey: ['instance', id] });
-    queryClient.invalidateQueries({ queryKey: ['instanceHistory', id] });
-    queryClient.invalidateQueries({ queryKey: ['instanceContent', id] });
-    queryClient.invalidateQueries({ queryKey: ['instanceComments', id] });
-    queryClient.invalidateQueries({ queryKey: ['instanceAttachments', id] });
-    queryClient.invalidateQueries({ queryKey: ['myTasks'] });
+    return Promise.all(
+      [
+        ['instance', id],
+        ['instanceHistory', id],
+        ['instanceContent', id],
+        ['instanceEditConfig', id],
+        ['instanceComments', id],
+        ['instanceAttachments', id],
+        ['myTasks'],
+      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    );
+  }
+
+  const latestVersionNumber = history && Math.max(0, ...history.versions.map((version) => version.version_number));
+  function seenState() {
+    return { expectedStageOrder: detail!.current_stage_order, expectedVersionNumber: latestVersionNumber };
   }
 
   function onError(err: unknown, fallback: string) {
     setError(err instanceof ApiError ? err.message : fallback);
+    // Even a refused action may have stored open online edits as a new version.
+    invalidateAll();
   }
 
   const claimMutation = useMutation({
@@ -130,10 +151,10 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Upload failed'),
   });
   const forwardMutation = useMutation({
-    mutationFn: () => forwardInstance(id!, comment || undefined),
+    mutationFn: () => forwardInstance(id!, seenState(), comment || undefined),
     onSuccess: () => {
       setComment('');
-      invalidateAll();
+      return invalidateAll();
     },
     onError: (err) => onError(err, 'Failed to forward'),
   });
@@ -141,6 +162,7 @@ export function InstanceDetailPage() {
     mutationFn: () =>
       sendBackInstance(
         id!,
+        seenState(),
         sendBackComment.trim() || undefined,
         targetStageOrder !== null ? targetStageOrder : undefined
       ),
@@ -148,15 +170,15 @@ export function InstanceDetailPage() {
       setIsSendBackModalOpen(false);
       setSendBackComment('');
       setComment('');
-      invalidateAll();
+      return invalidateAll();
     },
     onError: (err) => onError(err, 'Failed to send back'),
   });
   const rejectMutation = useMutation({
-    mutationFn: () => rejectInstance(id!, comment || undefined),
+    mutationFn: () => rejectInstance(id!, seenState(), comment || undefined),
     onSuccess: () => {
       setComment('');
-      invalidateAll();
+      return invalidateAll();
     },
     onError: (err) => onError(err, 'Failed to reject'),
   });
@@ -227,7 +249,15 @@ export function InstanceDetailPage() {
   }
 
   if (isLoading) return <p className="text-sm text-gray-500">Loading...</p>;
-  if (!detail) return <p className="text-sm text-red-700">Instance not found.</p>;
+  if (!detail) {
+    return (
+      <p className="text-sm text-red-700">
+        {detailError instanceof ApiError && detailError.status === 403
+          ? 'You do not have access to this document. Only its submitter, its approvers and administrators can open it.'
+          : 'Instance not found.'}
+      </p>
+    );
+  }
 
   const instance = detail;
   const currentStage = detail.currentStage;
@@ -237,6 +267,10 @@ export function InstanceDetailPage() {
   const myApproval = stageApprovals?.eligibleApprovers?.find((ea) => ea.id === userId);
   const isEligibleApprover = Boolean(myApproval || decoded?.isAdmin);
   const hasAlreadyApproved = Boolean(myApproval?.hasApproved);
+
+  const isDeciding =
+    forwardMutation.isPending || sendBackMutation.isPending || rejectMutation.isPending || unclaimMutation.isPending;
+  const cannotDecideYet = isDeciding || hasUnsentEdits;
 
   const canClaim =
     instance.status === 'in_progress' &&
@@ -421,7 +455,7 @@ export function InstanceDetailPage() {
                 Download current file
               </button>
               <button
-                onClick={invalidateAll}
+                onClick={() => invalidateAll()}
                 className="rounded border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-gray-50"
               >
                 Refresh status
@@ -442,7 +476,7 @@ export function InstanceDetailPage() {
           {canUnclaim && (
             <button
               onClick={() => unclaimMutation.mutate()}
-              disabled={unclaimMutation.isPending}
+              disabled={cannotDecideYet}
               className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
             >
               Release / Unclaim
@@ -509,8 +543,8 @@ export function InstanceDetailPage() {
               {currentStage.allowed_actions.includes('forward') && (
                 <button
                   onClick={() => forwardMutation.mutate()}
-                  disabled={forwardMutation.isPending}
-                  className="rounded bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700"
+                  disabled={cannotDecideYet}
+                  className="rounded bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
                 >
                   {isConsensusStage ? 'Approve Stage' : 'Forward'}
                 </button>
@@ -522,8 +556,8 @@ export function InstanceDetailPage() {
                     setSendBackComment(comment);
                     setIsSendBackModalOpen(true);
                   }}
-                  disabled={sendBackMutation.isPending}
-                  className="rounded bg-yellow-600 px-3 py-2 text-sm text-white hover:bg-yellow-700"
+                  disabled={cannotDecideYet}
+                  className="rounded bg-yellow-600 px-3 py-2 text-sm text-white hover:bg-yellow-700 disabled:opacity-50"
                 >
                   Send Back
                 </button>
@@ -535,13 +569,16 @@ export function InstanceDetailPage() {
                       rejectMutation.mutate();
                     }
                   }}
-                  disabled={rejectMutation.isPending}
-                  className="rounded bg-red-600 px-3 py-2 text-sm text-white hover:bg-red-700"
+                  disabled={cannotDecideYet}
+                  className="rounded bg-red-600 px-3 py-2 text-sm text-white hover:bg-red-700 disabled:opacity-50"
                 >
                   Reject
                 </button>
               )}
             </div>
+            {hasUnsentEdits && !isDeciding && (
+              <p className="mt-2 text-xs text-gray-600">Saving your edits… you can decide in a moment.</p>
+            )}
           </div>
         )}
 
@@ -707,9 +744,20 @@ export function InstanceDetailPage() {
                 }
               : undefined
           }
-          docxQueryKey={['instanceEditConfig', id]}
-          fetchDocxConfig={() => getInstanceEditConfig(id!)}
+          // Who may edit, or what they see, changes with each of these.
+          docxQueryKey={[
+            'instanceEditConfig',
+            id,
+            instance.status,
+            instance.stage_entered_at,
+            instance.claimed_by,
+            latestVersionNumber,
+          ]}
+          // The history says which version is the latest, so the editor waits for it.
+          fetchDocxConfig={isHistoryLoading ? undefined : () => getInstanceEditConfig(id!)}
           onError={setError}
+          onUnsentEditsChange={setHasUnsentEdits}
+          lockedMessage={isDeciding ? 'Saving the document before your decision…' : undefined}
         />
       </div>
 

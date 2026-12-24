@@ -20,6 +20,8 @@ interface DocumentPanelProps {
   fetchDocxConfig?: () => Promise<OnlyOfficeConfig>;
   docxEnabled?: boolean;
   onError?: (message: string) => void;
+  onUnsentEditsChange?: (hasUnsentEdits: boolean) => void;
+  lockedMessage?: string;
 }
 
 function PanelMessage({ tone, children }: { tone: 'muted' | 'error'; children: string }) {
@@ -39,16 +41,22 @@ export function DocumentPanel({
   fetchDocxConfig,
   docxEnabled = true,
   onError,
+  onUnsentEditsChange,
+  lockedMessage,
 }: DocumentPanelProps) {
   const isDocx = format === 'docx';
   const {
     data: config,
     error,
-    isLoading,
+    isPending,
   } = useQuery({
     queryKey: docxQueryKey ?? ['docxEditConfig', title],
     queryFn: fetchDocxConfig,
     enabled: isDocx && docxEnabled && Boolean(fetchDocxConfig),
+    // A new version changes the document key, which reloads the editor. That
+    // must follow a user's action, not happen because the window got focus.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   useEffect(() => {
@@ -74,7 +82,7 @@ export function DocumentPanel({
     return <PanelMessage tone="muted">Upload a file to open the document editor.</PanelMessage>;
   }
 
-  if (isLoading) {
+  if (isPending) {
     return <PanelMessage tone="muted">Loading editor...</PanelMessage>;
   }
 
@@ -82,5 +90,12 @@ export function DocumentPanel({
     return <PanelMessage tone="error">Could not load the document editor.</PanelMessage>;
   }
 
-  return <OnlineEditor config={config} onError={onError ?? (() => {})} />;
+  return (
+    <OnlineEditor
+      config={config}
+      onError={onError ?? (() => {})}
+      onUnsentEditsChange={onUnsentEditsChange}
+      lockedMessage={lockedMessage}
+    />
+  );
 }

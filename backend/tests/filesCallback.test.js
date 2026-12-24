@@ -171,8 +171,29 @@ describe('POST /files/callback', () => {
     expect(versions.some((v) => v.uploaded_by === ADMIN_ID && v.version_number === 2)).toBe(true);
   });
 
+  // The Document Server nests the message under "payload" when it signs the
+  // Authorization header, and leaves it flat in the body's own token.
+  it('reads the message the way the Document Server signs it in the header', async () => {
+    const before = await db('template_file_versions').where({ tenant_id: TENANT_ID, template_file_id: templateFileId });
+    const relayToken = signOnlyOfficeJwt({ payload: { key: 'k', status: 2, url: fixtureUrl } });
+    const callbackToken = signCallbackToken({
+      resourceType: 'template-files',
+      resourceId: templateFileId,
+      tenantId: TENANT_ID,
+      actorUserId: ADMIN_ID,
+    });
+    const response = await request(app)
+      .post(`/files/callback/template-files/${templateFileId}?callbackToken=${callbackToken}`)
+      .set('Authorization', `Bearer ${relayToken}`)
+      .send({ key: 'k', status: 2, url: fixtureUrl });
+
+    expect(response.status).toBe(200);
+    const after = await db('template_file_versions').where({ tenant_id: TENANT_ID, template_file_id: templateFileId });
+    expect(after).toHaveLength(before.length + 1);
+  });
+
   it('creates a new instance version on a valid save callback', async () => {
-    const relayToken = signOnlyOfficeJwt({ status: 2, url: fixtureUrl });
+    const relayToken = signOnlyOfficeJwt({ key: 'k', status: 2, url: fixtureUrl });
     const callbackToken = signCallbackToken({
       resourceType: 'instances',
       resourceId: instanceId,
@@ -182,7 +203,7 @@ describe('POST /files/callback', () => {
     const response = await request(app)
       .post(`/files/callback/instances/${instanceId}?callbackToken=${callbackToken}`)
       .set('Authorization', `Bearer ${relayToken}`)
-      .send({ status: 2, url: fixtureUrl });
+      .send({ key: 'k', status: 2, url: fixtureUrl });
 
     expect(response.status).toBe(200);
     expect(response.body.error).toBe(0);
@@ -193,7 +214,7 @@ describe('POST /files/callback', () => {
   });
 
   it('refuses to download from an untrusted host even with valid tokens', async () => {
-    const relayToken = signOnlyOfficeJwt({ status: 2, url: 'http://169.254.169.254/latest/meta-data/' });
+    const relayToken = signOnlyOfficeJwt({ key: 'k', status: 2, url: 'http://169.254.169.254/latest/meta-data/' });
     const callbackToken = signCallbackToken({
       resourceType: 'instances',
       resourceId: instanceId,
@@ -203,7 +224,7 @@ describe('POST /files/callback', () => {
     const response = await request(app)
       .post(`/files/callback/instances/${instanceId}?callbackToken=${callbackToken}`)
       .set('Authorization', `Bearer ${relayToken}`)
-      .send({ status: 2, url: 'http://169.254.169.254/latest/meta-data/' });
+      .send({ key: 'k', status: 2, url: 'http://169.254.169.254/latest/meta-data/' });
 
     expect(response.status).toBe(400);
 
@@ -212,7 +233,7 @@ describe('POST /files/callback', () => {
   });
 
   it('does nothing for a non-save status (e.g. still editing)', async () => {
-    const relayToken = signOnlyOfficeJwt({ status: 1 });
+    const relayToken = signOnlyOfficeJwt({ key: 'k', status: 1 });
     const callbackToken = signCallbackToken({
       resourceType: 'instances',
       resourceId: instanceId,
@@ -222,7 +243,7 @@ describe('POST /files/callback', () => {
     const response = await request(app)
       .post(`/files/callback/instances/${instanceId}?callbackToken=${callbackToken}`)
       .set('Authorization', `Bearer ${relayToken}`)
-      .send({ status: 1 });
+      .send({ key: 'k', status: 1 });
 
     expect(response.status).toBe(200);
     expect(response.body.error).toBe(0);

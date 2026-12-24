@@ -8,6 +8,7 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 14 | Reminders and escalation for late documents | ✅ Done | 2026-12-24 |
 | 13 | Documents written in the system open with their text | ✅ Done | 2026-12-24 |
 | 12 | Leave cover (out of office) | ✅ Done | 2026-12-24 |
 | 11 | Nobody approves a version they have not seen | ✅ Done | 2026-12-24 |
@@ -22,7 +23,28 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Items 1 to 11 are on branch `fix/core-workflow-fixes`, items 12 and 13 on `feat/leave-delegation`. Nothing is deployed yet.
+Items 1 to 11 are on branch `fix/core-workflow-fixes`, items 12 and 13 on `feat/leave-delegation`, item 14 on `feat/reminders-escalation`. Nothing is deployed yet.
+
+---
+
+## Build 4: Reminders and escalation (2026-12-24)
+
+### 14. Reminders and escalation for late documents ✅
+- **Before:** a late document was marked red, but nobody was told.
+- **Reminder:** whoever has to act is told when a quarter of the time is left, at most a day before the deadline.
+- **Overdue:** they are told again when the deadline has passed. The administrators are told too, or a person chosen on the stage (**Workflows → Edit stage → If it is overdue, tell**).
+- **The chosen person** can open the document while it is late, and comment, but cannot approve it or add files. If they are deactivated, on leave, or are the one who is late, the administrators are told instead.
+- **Only the right people:** whoever claimed the document, or the whole group if nobody did, or those who have not approved yet. Colleagues covering for someone on leave are included.
+- **Each notice is sent once** per deadline, in the app and by email. A new stage has a new deadline.
+- **Also fixed:** very long document or stage names no longer break starting or forwarding a document.
+- **It needs a time limit:** stages without "SLA Target in Hours" send nothing.
+- **Limit:** hours are counted day and night, weekends included.
+- **Where:** `deadlineService.js`, `deadlineWorker.js` (checks every minute), `notificationService.js`, migration `029`.
+
+### Before deploying
+- Migration `029` runs automatically when the API container starts.
+- Documents that are already overdue on that day send no notice, to avoid many emails at once. Check them under **All Instances → Overdue**.
+- The new choice applies to documents started from then on. Documents already running tell the administrators.
 
 ---
 
@@ -146,7 +168,7 @@ Items 1 to 11 are on branch `fix/core-workflow-fixes`, items 12 and 13 on `feat/
 
 | Development | Status |
 |---|---|
-| Reminders and escalation, working-hours SLA | ⏳ Planned |
+| Working-hours deadlines (no nights, weekends or holidays) | ⏳ Planned |
 | Mobile-friendly redesign (spec: `docs/superpowers/specs/2026-10-06-ui-redesign-design.md`) | ⏳ Planned |
 | Request forms with custom fields | ⏳ Planned |
 | Conditional routing (for example, by amount) | ⏳ Planned |

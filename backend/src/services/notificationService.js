@@ -8,6 +8,9 @@ function formatPeriod(startsAt, endsAt, timeZone) {
   return `from ${format.format(startsAt)} to ${format.format(endsAt)} (${timeZone})`;
 }
 
+const MAX_SUBJECT_LENGTH = 255;
+const shorten = (text) => (text.length > MAX_SUBJECT_LENGTH ? `${text.slice(0, MAX_SUBJECT_LENGTH - 1)}…` : text);
+
 const TEMPLATES = {
   assigned: ({ documentTypeName, stageName }) => ({
     subject: `New task: ${documentTypeName} — ${stageName}`,
@@ -32,6 +35,20 @@ const TEMPLATES = {
   reassigned: ({ documentTypeName, stageName }) => ({
     subject: `You've been assigned: ${documentTypeName} — ${stageName}`,
     body: `An admin has assigned you to act on "${documentTypeName}" at the "${stageName}" stage.`,
+  }),
+  due_soon: ({ ticket, documentTypeName, stageName, timeLeft }) => ({
+    subject: `Due soon: ${documentTypeName} — ${stageName}`,
+    body: `"${documentTypeName}" (${ticket}) is waiting for you at the "${stageName}" stage and is due in about ${timeLeft}.`,
+  }),
+  overdue: ({ ticket, documentTypeName, stageName }) => ({
+    subject: `Overdue: ${documentTypeName} — ${stageName}`,
+    body: `"${documentTypeName}" (${ticket}) is still waiting for you at the "${stageName}" stage. Its deadline has passed.`,
+  }),
+  escalated: ({ ticket, documentTypeName, stageName, isAnyoneTold }) => ({
+    subject: `Needs attention: ${documentTypeName} — ${stageName}`,
+    body: `"${documentTypeName}" (${ticket}) is overdue at the "${stageName}" stage. ${
+      isAnyoneTold ? 'The people it is waiting for have been told too.' : 'Nobody active is assigned to it.'
+    } An administrator can give it to someone else under All Instances.`,
   }),
   leave_cover: ({ awayName, startsAt, endsAt, timeZone }) => ({
     subject: `You are covering for ${awayName}`,
@@ -84,10 +101,43 @@ async function resolveStageAssignees(tenantId, stage, conn) {
 // The people a stage is assigned to, plus whoever covers for those on leave.
 async function resolveStageRecipientEmails(tenantId, stage, conn = db) {
   const assignees = await resolveStageAssignees(tenantId, stage, conn);
-  const known = new Set(assignees.map((assignee) => assignee.userId));
-  const delegates = await listActiveDelegates(tenantId, [...known], conn);
-  return [...assignees, ...delegates.filter((delegate) => !known.has(delegate.userId))];
+  return withDelegates(tenantId, assignees, conn);
 }
+
+async function withDelegates(tenantId, assignees, conn) {
+  const recipients = new Map(assignees.map((assignee) => [assignee.userId, assignee]));
+  for (const delegate of await listActiveDelegates(tenantId, [...recipients.keys()], conn)) {
+    if (!recipients.has(delegate.userId)) recipients.set(delegate.userId, delegate);
+  }
+  return [...recipients.values()];
+}
+
+// The people a running document is waiting for right now: whoever holds it,
+// or everyone who could take it, or, where several people decide, those who
+// have not yet had their say.
+async function resolveWaitingRecipients(instance, stage, conn) {
+  const isParallel = stage.consensus_type === 'all' || stage.consensus_type === 'any';
+  const isHeld = instance.claimed_by && !isParallel;
+  const target = isHeld ? { assignee_type: 'user', assignee_user_id: instance.claimed_by } : stage;
+
+  const approvals = isParallel
+    ? await conn('instance_stage_approvals').where({
+        tenant_id: instance.tenant_id,
+        workflow_instance_id: instance.id,
+        stage_order: instance.current_stage_order,
+        decision: 'approved',
+      })
+    : [];
+  const isDone = new Set(approvals.flatMap((approval) => [approval.user_id, approval.acted_by_id]));
+
+  const assignees = (await resolveStageAssignees(instance.tenant_id, target, conn)).filter(({ userId }) => !isDone.has(userId));
+  return (await withDelegates(instance.tenant_id, assignees, conn)).filter(
+    ({ userId, awayName }) => !isDone.has(userId) && canCover(instance, userId, awayName),
+  );
+}
+
+// A submitter cannot decide their own document as someone's cover.
+const canCover = (instance, userId, awayName) => !(awayName && userId === instance?.created_by);
 
 const withCoverNote = (body, { awayName }) => (awayName ? `${body} You are covering for ${awayName}.` : body);
 
@@ -97,7 +147,7 @@ async function enqueueNotification(tenantId, workflowInstanceId, recipientEmail,
     workflow_instance_id: workflowInstanceId,
     recipient_email: recipientEmail,
     recipient_user_id: recipientUserId || null,
-    subject,
+    subject: shorten(subject),
     body,
     status: 'pending',
     is_read: false,
@@ -106,10 +156,20 @@ async function enqueueNotification(tenantId, workflowInstanceId, recipientEmail,
 
 async function notifyStage(tenantId, workflowInstanceId, templateName, stage, context, conn = db) {
   const instance = await conn('workflow_instances').where({ tenant_id: tenantId, id: workflowInstanceId }).first('created_by');
-  // A submitter cannot decide their own document as someone's cover.
-  const recipients = (await resolveStageRecipientEmails(tenantId, stage, conn)).filter(
-    (recipient) => !(recipient.awayName && recipient.userId === instance?.created_by),
+  const recipients = (await resolveStageRecipientEmails(tenantId, stage, conn)).filter((recipient) =>
+    canCover(instance, recipient.userId, recipient.awayName),
   );
+  await notifyRecipients(tenantId, workflowInstanceId, templateName, recipients, context, conn);
+}
+
+// Returns the ids of the people told.
+async function notifyWaiting(instance, stage, templateName, context, conn) {
+  const recipients = await resolveWaitingRecipients(instance, stage, conn);
+  await notifyRecipients(instance.tenant_id, instance.id, templateName, recipients, context, conn);
+  return recipients.map((recipient) => recipient.userId);
+}
+
+async function notifyRecipients(tenantId, workflowInstanceId, templateName, recipients, context, conn) {
   const { subject, body } = TEMPLATES[templateName](context);
   // One at a time: a transaction has a single connection, which cannot run
   // overlapping queries.
@@ -268,6 +328,7 @@ async function markAllNotificationsAsRead(tenantId, userId) {
 
 module.exports = {
   notifyStage,
+  notifyWaiting,
   notifyUser,
   notifyAssignee,
   notifyEmails,

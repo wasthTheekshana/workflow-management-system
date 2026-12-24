@@ -640,7 +640,7 @@ export function InstanceDetailPage() {
             <h2 className="text-sm font-semibold text-gray-700">
               Supporting Attachments {attachments && attachments.length > 0 ? `(${attachments.length})` : ''}
             </h2>
-            {instance.status === 'in_progress' && (
+            {instance.status === 'in_progress' && detail.canAddFiles && (
               <label className="cursor-pointer rounded bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200">
                 + Add File
                 <input

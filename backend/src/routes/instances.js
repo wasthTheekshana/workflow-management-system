@@ -29,7 +29,7 @@ const {
   getAttachmentFile,
   deleteAttachment,
 } = require('../services/attachmentService');
-const { assertCanAccessInstance } = require('../services/instanceAccessService');
+const { assertCanAccessInstance, assertCanAddFiles, isParticipant } = require('../services/instanceAccessService');
 const { listMyTasks, getInstanceHistory } = require('../services/dashboardService');
 const { buildInstanceEditConfig } = require('../services/documentEditingService');
 const { listInstanceVersions, compareInstanceVersions } = require('../services/documentDiffService');
@@ -125,6 +125,7 @@ router.get('/:id', async (req, res, next) => {
       workflowStages,
       stageApprovals,
       actingFor: await findCoveredUser(req.user.tenantId, instance, stage, req.user.userId),
+      canAddFiles: await isParticipant(req.user.tenantId, instance, stage, req.user.userId, req.user.isAdmin),
     });
   } catch (err) {
     next(err);
@@ -300,6 +301,7 @@ router.get('/:id/attachments', async (req, res, next) => {
 
 router.post('/:id/attachments', upload.single('file'), async (req, res, next) => {
   try {
+    await assertCanAddFiles(req.user.tenantId, req.user.userId, req.user.isAdmin, req.params.id);
     const attachment = await addAttachment(
       req.user.tenantId,
       req.user.userId,

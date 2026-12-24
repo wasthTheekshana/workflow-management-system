@@ -36,6 +36,7 @@ export function WorkflowTemplateDetailPage() {
   const [assigneeGroupId, setAssigneeGroupId] = useState('');
   const [assigneeGroupLevel, setAssigneeGroupLevel] = useState<number | ''>('');
   const [slaHours, setSlaHours] = useState<number | ''>('');
+  const [escalationUserId, setEscalationUserId] = useState('');
   const [consensusType, setConsensusType] = useState<'single' | 'all' | 'any'>('single');
   const [allowedActions, setAllowedActions] = useState<string[]>([...ALL_ACTIONS]);
   const [error, setError] = useState<string | null>(null);
@@ -49,6 +50,7 @@ export function WorkflowTemplateDetailPage() {
     setAssigneeGroupId('');
     setAssigneeGroupLevel('');
     setSlaHours('');
+    setEscalationUserId('');
     setConsensusType('single');
     setAllowedActions([...ALL_ACTIONS]);
   }
@@ -65,6 +67,7 @@ export function WorkflowTemplateDetailPage() {
         assigneeGroupLevel: assigneeType === 'group' && assigneeGroupLevel ? Number(assigneeGroupLevel) : null,
         allowedActions,
         slaHours: slaHours ? Number(slaHours) : null,
+        escalationUserId: slaHours ? escalationUserId || null : null,
         consensusType,
       }),
     onSuccess: () => {
@@ -86,6 +89,7 @@ export function WorkflowTemplateDetailPage() {
         assigneeGroupLevel: assigneeType === 'group' && assigneeGroupLevel ? Number(assigneeGroupLevel) : null,
         allowedActions,
         slaHours: slaHours ? Number(slaHours) : null,
+        escalationUserId: slaHours ? escalationUserId || null : null,
         consensusType,
       }),
     onSuccess: () => {
@@ -121,8 +125,16 @@ export function WorkflowTemplateDetailPage() {
     setAssigneeGroupId(stage.assignee_group_id ?? '');
     setAssigneeGroupLevel(stage.assignee_group_level ?? '');
     setSlaHours(stage.sla_hours ?? '');
+    // Someone deactivated since can no longer be chosen.
+    const canTell = users?.some((user) => user.id === stage.escalation_user_id && user.is_active);
+    setEscalationUserId(canTell ? stage.escalation_user_id! : '');
     setConsensusType(stage.consensus_type ?? 'single');
     setAllowedActions(stage.allowed_actions);
+  }
+
+  function escalationLabel(stage: WorkflowStage): string {
+    const user = users?.find((u) => u.id === stage.escalation_user_id);
+    return user?.is_active ? user.full_name || user.email : 'administrators';
   }
 
   function assigneeLabel(stage: WorkflowStage): string {
@@ -175,7 +187,7 @@ export function WorkflowTemplateDetailPage() {
               )}
               {stage.sla_hours ? (
                 <span className="ml-2 inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200">
-                  SLA: {stage.sla_hours}h
+                  SLA: {stage.sla_hours}h, then tell {escalationLabel(stage)}
                 </span>
               ) : (
                 <span className="ml-2 inline-flex items-center rounded-full bg-gray-50 px-2 py-0.5 text-xs text-gray-400 border border-gray-200">
@@ -330,9 +342,32 @@ export function WorkflowTemplateDetailPage() {
             className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
           />
           <span className="text-xs text-gray-500">
-            Expected turnaround time for this stage before it is marked overdue.
+            Expected turnaround time for this stage before it is marked overdue. Whoever has to act is reminded when a quarter
+            of the time is left, at most a day before.
           </span>
         </label>
+
+        {slaHours !== '' && (
+          <label className="block text-sm">
+            If it is overdue, tell
+            <select
+              value={escalationUserId}
+              onChange={(e) => setEscalationUserId(e.target.value)}
+              className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+            >
+              <option value="">Administrators</option>
+              {users?.filter((user) => user.is_active).map((user) => (
+                <option key={user.id} value={user.id}>
+                  {user.full_name ? `${user.full_name} (${user.email})` : user.email}
+                </option>
+              ))}
+            </select>
+            <span className="text-xs text-gray-500">
+              This person can open the document while it is late. If they are on leave or are the one who is late,
+              administrators are told instead.
+            </span>
+          </label>
+        )}
 
         <label className="block text-sm">
           Consensus Policy

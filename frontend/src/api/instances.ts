@@ -73,6 +73,7 @@ export interface InstanceWithStage extends WorkflowInstance {
   stageApprovals?: StageApprovalsSummary;
   // The colleague on leave in whose name the user can act here.
   actingFor: VisibleUser | null;
+  canAddFiles: boolean;
 }
 
 export interface TaskListItem extends WorkflowInstance {

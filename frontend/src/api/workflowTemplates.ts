@@ -19,6 +19,8 @@ export interface WorkflowStage {
   assignee_group_level: number | null;
   allowed_actions: string[];
   sla_hours?: number | null;
+  // Who hears about an overdue document; administrators when empty.
+  escalation_user_id: string | null;
   consensus_type?: 'single' | 'all' | 'any';
   created_at: string;
 }
@@ -49,6 +51,7 @@ export interface AddStageInput {
   assigneeGroupLevel?: number | null;
   allowedActions: string[];
   slaHours?: number | null;
+  escalationUserId?: string | null;
   consensusType?: 'single' | 'all' | 'any';
 }
 
@@ -68,6 +71,7 @@ export interface UpdateStageInput {
   assigneeGroupLevel?: number | null;
   allowedActions: string[];
   slaHours?: number | null;
+  escalationUserId?: string | null;
   consensusType?: 'single' | 'all' | 'any';
 }
 

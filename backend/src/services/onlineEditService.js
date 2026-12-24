@@ -1,7 +1,7 @@
 const AppError = require('../utils/AppError');
-const { canAct } = require('../utils/workflowAuthorization');
 const { assertAllowedUpload } = require('../utils/fileValidation');
 const { saveUploadedFile } = require('./fileStorageService');
+const { findEditorIdentity } = require('./actingIdentityService');
 const { downloadSavedBuffer } = require('./documentServerClient');
 const { notifyUser } = require('./notificationService');
 const { getInstanceDetail, withLockedInstance, insertNextVersion } = require('./workflowInstanceService');
@@ -27,13 +27,13 @@ const STATUS = {
 
 // An editor may stay open, or deliver its file, long after the decision. Its
 // edits count only while the same stage is still in the same person's hands.
-function isStillEditor({ instance, stage }, { actor, visit }) {
-  return (
+async function isStillEditor({ instance, stage }, { actor, visit }, conn) {
+  return Boolean(
     instance.status === 'in_progress' &&
     actor.is_active &&
-    canAct(stage, instance, actor.id) &&
     // Tokens issued before stage visits existed carry none.
-    (visit === undefined || visit === stageVisit(instance))
+    (visit === undefined || visit === stageVisit(instance)) &&
+    (await findEditorIdentity(stage, instance, actor.id, conn)),
   );
 }
 
@@ -59,7 +59,7 @@ async function storeSavedFile(edit, url) {
   // Runs `work` with the instance locked, unless the edit came too late.
   const ifNotTooLate = (work) =>
     withLockedInstance(tenantId, instanceId, async (trx, detail) => {
-      if (isStillEditor(detail, edit)) return work(trx);
+      if (await isStillEditor(detail, edit, trx)) return work(trx);
       await refuseLateEdit(trx, detail, edit);
       await settleSession(tenantId, instanceId, documentKey, trx);
       return false;
@@ -93,7 +93,7 @@ async function handleInstanceEditorEvent({ tenantId, instanceId, actor, visit },
   switch (status) {
     case STATUS.EDITING: {
       const detail = await getInstanceDetail(tenantId, instanceId);
-      if (isStillEditor(detail, edit)) await openSession(detail.instance, documentKey);
+      if (await isStillEditor(detail, edit)) await openSession(detail.instance, documentKey);
       break;
     }
     case STATUS.CLOSED_WITHOUT_EDITS:

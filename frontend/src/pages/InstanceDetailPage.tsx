@@ -88,7 +88,7 @@ export function InstanceDetailPage() {
     retry: false,
   });
   const isRichText = detail?.contentFormat === 'richtext';
-  const { data: currentContent } = useQuery({
+  const { data: currentContent, error: contentError } = useQuery({
     queryKey: ['instanceContent', id],
     queryFn: () => getCurrentContent(id!),
     enabled: Boolean(id) && isRichText,
@@ -262,9 +262,11 @@ export function InstanceDetailPage() {
   const instance = detail;
   const currentStage = detail.currentStage;
   const userId = decoded?.userId ?? '';
+  // While covering for a colleague on leave, their assignment and claims apply.
+  const actingId = detail.actingFor?.id ?? userId;
   const stageApprovals = detail.stageApprovals;
   const isConsensusStage = currentStage?.consensus_type === 'all' || currentStage?.consensus_type === 'any';
-  const myApproval = stageApprovals?.eligibleApprovers?.find((ea) => ea.id === userId);
+  const myApproval = stageApprovals?.eligibleApprovers?.find((ea) => ea.id === actingId);
   const isEligibleApprover = Boolean(myApproval || decoded?.isAdmin);
   const hasAlreadyApproved = Boolean(myApproval?.hasApproved);
 
@@ -282,7 +284,7 @@ export function InstanceDetailPage() {
     (currentStage.assignee_type === 'role' || currentStage.assignee_type === 'group') &&
     currentStage.consensus_type !== 'all' &&
     !!instance.claimed_by &&
-    (instance.claimed_by === userId || decoded?.isAdmin);
+    (instance.claimed_by === actingId || decoded?.isAdmin);
   const canCancel =
     instance.status === 'in_progress' &&
     (instance.created_by === userId || !!decoded?.isAdmin);
@@ -294,7 +296,7 @@ export function InstanceDetailPage() {
     instance.status === 'in_progress' &&
     (isConsensusStage
       ? isEligibleApprover && !hasAlreadyApproved
-      : canActLocally(currentStage, instance, userId));
+      : canActLocally(currentStage, instance, actingId));
 
   const allStages = detail.workflowStages || history?.workflowStages || [];
   const previousStages = allStages.filter((s) => s.stage_order < (instance.current_stage_order ?? 1));
@@ -424,7 +426,7 @@ export function InstanceDetailPage() {
                   <div>
                     {approver.hasApproved ? (
                       <span className="text-green-700 font-semibold">
-                        Approved {approver.approvedAt ? `(${new Date(approver.approvedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
+                        Approved{approver.actedByEmail ? ` by ${approver.actedByEmail}` : ''} {approver.approvedAt ? `(${new Date(approver.approvedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
                       </span>
                     ) : (
                       <span className="text-amber-700">Pending Approval</span>
@@ -440,6 +442,13 @@ export function InstanceDetailPage() {
               </div>
             )}
           </div>
+        )}
+
+        {detail.actingFor && (
+          <p className="mb-6 rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">
+            {detail.actingFor.full_name || detail.actingFor.email} is on leave. You are covering, and the history will show that
+            you acted for them.
+          </p>
         )}
 
         {error && <p className="mb-6 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
@@ -612,6 +621,12 @@ export function InstanceDetailPage() {
               <span className="font-medium">{action.action_type}</span>
               {' — '}
               {new Date(action.created_at).toLocaleString()}
+              {action.actor_name && (
+                <span className="block text-gray-600">
+                  {action.actor_name}
+                  {action.on_behalf_of_name && ` on behalf of ${action.on_behalf_of_name}`}
+                </span>
+              )}
               {action.comment && <span className="block text-gray-600">"{action.comment}"</span>}
             </li>
           ))}
@@ -735,15 +750,16 @@ export function InstanceDetailPage() {
           format={detail.contentFormat}
           title={history?.documentType.name ?? 'Instance'}
           richText={
-            isRichText
+            currentContent
               ? {
-                  content: currentContent?.content ?? '',
+                  content: currentContent.content,
                   editable: isMine,
                   saving: saveContentMutation.isPending,
                   onSave: isMine ? (content) => saveContentMutation.mutate(content) : undefined,
                 }
               : undefined
           }
+          richTextError={contentError ? 'Failed to load the document. Refresh the page to try again.' : undefined}
           // Who may edit, or what they see, changes with each of these.
           docxQueryKey={[
             'instanceEditConfig',

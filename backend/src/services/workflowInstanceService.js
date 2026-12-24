@@ -1,10 +1,10 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
-const { canAct } = require('../utils/workflowAuthorization');
 const { assertAllowedUpload } = require('../utils/fileValidation');
 const { saveUploadedFile } = require('./fileStorageService');
-const { notifyStage, notifyUser } = require('./notificationService');
+const { notifyStage, notifyUser, notifyAssignee } = require('./notificationService');
+const { listIdentities, findActingIdentity, findEditorIdentity } = require('./actingIdentityService');
 const { listVisibleUsers, listVisibleGroups } = require('./visibilityService');
 const { saveOpenEdits, forgetSessions } = require('./editSessionService');
 
@@ -239,6 +239,7 @@ async function getStageApprovals(tenantId, instanceId, stageOrder) {
       this.on('users.id', '=', 'instance_stage_approvals.user_id')
         .andOn('users.tenant_id', '=', 'instance_stage_approvals.tenant_id');
     })
+    .leftJoin('users as acted_by', 'acted_by.id', 'instance_stage_approvals.acted_by_id')
     .where({
       'instance_stage_approvals.tenant_id': tenantId,
       'instance_stage_approvals.workflow_instance_id': instanceId,
@@ -248,6 +249,7 @@ async function getStageApprovals(tenantId, instanceId, stageOrder) {
       'instance_stage_approvals.id',
       'instance_stage_approvals.user_id',
       'users.email as user_email',
+      'acted_by.email as acted_by_email',
       'instance_stage_approvals.decision',
       'instance_stage_approvals.comment',
       'instance_stage_approvals.created_at',
@@ -265,6 +267,7 @@ async function getStageApprovals(tenantId, instanceId, stageOrder) {
       email: ea.email,
       level: ea.level,
       hasApproved: Boolean(app && app.decision === 'approved'),
+      actedByEmail: app ? app.acted_by_email : null,
       decision: app ? app.decision : null,
       comment: app ? app.comment : null,
       approvedAt: app ? app.created_at : null,
@@ -443,6 +446,11 @@ async function startInstanceFromOwnDocument(tenantId, userId, isAdmin, { name, c
   return instance;
 }
 
+// What the audit log records next to the person who really acted.
+function onBehalfOf(identity, actorId) {
+  return identity === actorId ? null : identity;
+}
+
 async function claimInstance(tenantId, userId, instanceId) {
   return withLockedInstance(tenantId, instanceId, async (trx, { instance, stage }) => {
     if (instance.status !== 'in_progress') {
@@ -460,15 +468,18 @@ async function claimInstance(tenantId, userId, instanceId) {
     if (instance.claimed_by) {
       throw new AppError(400, 'This instance has already been claimed');
     }
+    // Work claimed as someone's cover is theirs, so it stays with them after.
+    const isEligible = (id) => isUserEligibleApprover(tenantId, stage, id, trx);
+    const claimFor = (await findActingIdentity(instance, userId, isEligible, trx)) || userId;
     // Held until the claim is saved, so that removing or deactivating this
     // person at the same moment either comes first or finds the claim.
-    const claimant = await trx('users').where({ tenant_id: tenantId, id: userId }).forShare().first('is_active');
+    const claimant = await trx('users').where({ tenant_id: tenantId, id: claimFor }).forShare().first('is_active');
     if (!claimant || !claimant.is_active) {
       throw new AppError(403, 'This user has been deactivated');
     }
     const memberships = stage.assignee_type === 'role' ? 'user_roles' : 'user_groups';
-    await trx(memberships).where({ tenant_id: tenantId, user_id: userId }).forShare().select('user_id');
-    if (!(await isUserEligibleApprover(tenantId, stage, userId, trx))) {
+    await trx(memberships).where({ tenant_id: tenantId, user_id: claimFor }).forShare().select('user_id');
+    if (!(await isEligible(claimFor))) {
       if (stage.assignee_type === 'role') {
         throw new AppError(403, 'You do not hold the role assigned to this stage');
       }
@@ -482,7 +493,7 @@ async function claimInstance(tenantId, userId, instanceId) {
 
     const [updated] = await trx('workflow_instances')
       .where({ tenant_id: tenantId, id: instanceId })
-      .update({ claimed_by: userId })
+      .update({ claimed_by: claimFor })
       .returning('*');
 
     await trx('stage_actions').insert({
@@ -492,6 +503,7 @@ async function claimInstance(tenantId, userId, instanceId) {
       from_stage_order: instance.current_stage_order,
       to_stage_order: instance.current_stage_order,
       actor_id: userId,
+      on_behalf_of_id: onBehalfOf(claimFor, userId),
     });
 
     return updated;
@@ -519,7 +531,8 @@ async function saveOpenEditsIfPossible(instance, adminId) {
 
 async function unclaimInstance(tenantId, userId, instanceId, isAdmin = false) {
   const { instance: current } = await getInstanceDetail(tenantId, instanceId);
-  if (current.claimed_by === userId) {
+  const isHolder = (id) => id === current.claimed_by;
+  if (current.claimed_by && (await findActingIdentity(current, userId, isHolder))) {
     await saveOpenEdits(current);
   } else if (current.claimed_by && isAdmin) {
     await saveOpenEditsIfPossible(current, userId);
@@ -535,7 +548,8 @@ async function unclaimInstance(tenantId, userId, instanceId, isAdmin = false) {
     if (!instance.claimed_by) {
       throw new AppError(400, 'This instance is not currently claimed');
     }
-    if (instance.claimed_by !== userId && !isAdmin) {
+    const releasedFor = await findActingIdentity(instance, userId, (id) => id === instance.claimed_by, trx);
+    if (!releasedFor && !isAdmin) {
       throw new AppError(403, 'You are not the claimant of this instance');
     }
     await forgetSessions(instance, trx);
@@ -552,6 +566,7 @@ async function unclaimInstance(tenantId, userId, instanceId, isAdmin = false) {
       from_stage_order: instance.current_stage_order,
       to_stage_order: instance.current_stage_order,
       actor_id: userId,
+      on_behalf_of_id: releasedFor ? onBehalfOf(releasedFor, userId) : null,
     });
 
     return updated;
@@ -578,18 +593,18 @@ async function insertNextVersion(trx, tenantId, instanceId, uploadedBy, payload)
   return version;
 }
 
-function assertAcceptsVersionFrom(instance, stage, userId) {
+async function assertAcceptsVersionFrom(instance, stage, userId, conn = db) {
   if (instance.status !== 'in_progress') {
     throw new AppError(400, 'Only in-progress instances accept new versions');
   }
-  if (!canAct(stage, instance, userId)) {
+  if (!(await findEditorIdentity(stage, instance, userId, conn))) {
     throw new AppError(403, 'You are not authorized to act on this instance right now');
   }
 }
 
 async function addInstanceVersion(tenantId, userId, instanceId, file) {
   const { instance, documentType, stage } = await getInstanceDetail(tenantId, instanceId);
-  assertAcceptsVersionFrom(instance, stage, userId);
+  await assertAcceptsVersionFrom(instance, stage, userId);
   if (documentType.content_format !== 'docx') {
     throw new AppError(400, 'This instance does not accept file uploads; it is a rich-text document');
   }
@@ -601,15 +616,15 @@ async function addInstanceVersion(tenantId, userId, instanceId, file) {
   // Stored before locking, so a slow upload never blocks other people; the
   // check is then repeated because the document may have moved on meanwhile.
   const relativePath = await saveUploadedFile(tenantId, file.buffer, extension);
-  return withLockedInstance(tenantId, instanceId, (trx, current) => {
-    assertAcceptsVersionFrom(current.instance, current.stage, userId);
+  return withLockedInstance(tenantId, instanceId, async (trx, current) => {
+    await assertAcceptsVersionFrom(current.instance, current.stage, userId, trx);
     return insertNextVersion(trx, tenantId, instanceId, userId, { file_path: relativePath });
   });
 }
 
 async function addInstanceContentVersion(tenantId, userId, instanceId, content) {
-  return withLockedInstance(tenantId, instanceId, (trx, { instance, documentType, stage }) => {
-    assertAcceptsVersionFrom(instance, stage, userId);
+  return withLockedInstance(tenantId, instanceId, async (trx, { instance, documentType, stage }) => {
+    await assertAcceptsVersionFrom(instance, stage, userId, trx);
     if (documentType.content_format !== 'richtext') {
       throw new AppError(400, 'This instance is not a rich-text document');
     }
@@ -661,14 +676,14 @@ async function getCurrentFilePath(tenantId, instanceId) {
   return relativePath;
 }
 
-async function recordApproval(trx, instance, userId, comment) {
-  const approval = { decision: 'approved', comment: comment || null };
+async function recordApproval(trx, instance, userId, approverId, comment) {
+  const approval = { decision: 'approved', comment: comment || null, acted_by_id: onBehalfOf(approverId, userId) && userId };
   await trx('instance_stage_approvals')
     .insert({
       tenant_id: instance.tenant_id,
       workflow_instance_id: instance.id,
       stage_order: instance.current_stage_order,
-      user_id: userId,
+      user_id: approverId,
       ...approval,
     })
     .onConflict(['tenant_id', 'workflow_instance_id', 'stage_order', 'user_id'])
@@ -693,7 +708,7 @@ async function countConsensus(trx, instance, stage) {
 }
 
 // Moves the instance to its next stage, or completes it after the last one.
-async function advanceInstance(trx, { instance, documentType }, actorId, comment) {
+async function advanceInstance(trx, { instance, documentType }, actorId, comment, onBehalfOfId = null) {
   const tenantId = instance.tenant_id;
   const nextStage = await trx('workflow_stages')
     .where({
@@ -725,6 +740,7 @@ async function advanceInstance(trx, { instance, documentType }, actorId, comment
     from_stage_order: instance.current_stage_order,
     to_stage_order: nextStage ? nextStage.stage_order : instance.current_stage_order,
     actor_id: actorId,
+    on_behalf_of_id: onBehalfOfId,
     comment: comment || null,
   });
 
@@ -744,18 +760,45 @@ async function advanceInstance(trx, { instance, documentType }, actorId, comment
   return updated;
 }
 
-async function mayDecide(stage, instance, userId, conn = db) {
-  if (stage.consensus_type === 'all' || stage.consensus_type === 'any') {
-    return isUserEligibleApprover(instance.tenant_id, stage, userId, conn);
+// In whose name `userId` may decide the current stage, or null. Where several
+// people decide, each person gets one say, for themselves or as cover: whoever
+// has already approved is given the identity they used, not a further one.
+async function findDecider(stage, instance, userId, conn = db) {
+  if (stage.consensus_type !== 'all' && stage.consensus_type !== 'any') {
+    return findEditorIdentity(stage, instance, userId, conn);
   }
-  return canAct(stage, instance, userId);
+
+  const approvals = await conn('instance_stage_approvals').where({
+    tenant_id: instance.tenant_id,
+    workflow_instance_id: instance.id,
+    stage_order: instance.current_stage_order,
+    decision: 'approved',
+  });
+  const eligible = [];
+  for (const id of await listIdentities(instance, userId, conn)) {
+    if (await isUserEligibleApprover(instance.tenant_id, stage, id, conn)) eligible.push(id);
+  }
+  // Having approved gives no lasting right to decide: the leave may be over,
+  // or the person no longer in the group.
+  const own = approvals.find((approval) => (approval.acted_by_id || approval.user_id) === userId);
+  if (own) return eligible.includes(own.user_id) ? own.user_id : null;
+  return eligible.find((id) => !approvals.some((approval) => approval.user_id === id)) || eligible[0] || null;
+}
+
+// The colleague on leave in whose name `userId` can act or claim, for display.
+async function findCoveredUser(tenantId, instance, stage, userId) {
+  if (instance.status !== 'in_progress') return null;
+  const isEligible = (id) => isUserEligibleApprover(tenantId, stage, id);
+  const identity = (await findDecider(stage, instance, userId)) || (await findActingIdentity(instance, userId, isEligible));
+  if (!identity || identity === userId) return null;
+  return db('users').where({ tenant_id: tenantId, id: identity }).first('id', 'email', 'full_name');
 }
 
 // Runs before the instance is locked, because the save itself needs the lock.
 // The action then repeats its own checks once it holds it.
 async function saveEditsBeforeDecision(tenantId, userId, instanceId) {
   const { instance, stage } = await getInstanceDetail(tenantId, instanceId);
-  if (instance.status === 'in_progress' && (await mayDecide(stage, instance, userId))) {
+  if (instance.status === 'in_progress' && (await findDecider(stage, instance, userId))) {
     await saveOpenEdits(instance);
   }
 }
@@ -775,21 +818,21 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
 
     const consensusType = stage.consensus_type || 'single';
 
+    const decider = await findDecider(stage, instance, userId, trx);
+    if (!decider) {
+      throw new AppError(403, 'You are not authorized to act on this instance right now');
+    }
+    const onBehalfOfId = onBehalfOf(decider, userId);
+
     if (consensusType === 'single') {
-      if (!canAct(stage, instance, userId)) {
-        throw new AppError(403, 'You are not authorized to act on this instance right now');
-      }
-      await recordApproval(trx, instance, userId, comment);
+      await recordApproval(trx, instance, userId, decider, comment);
     } else {
-      if (!(await isUserEligibleApprover(tenantId, stage, userId, trx))) {
-        throw new AppError(403, 'You are not authorized to act on this instance right now');
-      }
       const existingApproval = await trx('instance_stage_approvals')
         .where({
           tenant_id: tenantId,
           workflow_instance_id: instanceId,
           stage_order: instance.current_stage_order,
-          user_id: userId,
+          user_id: decider,
           decision: 'approved',
         })
         .first();
@@ -797,7 +840,7 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
         throw new AppError(400, 'You have already submitted an approval for this stage');
       }
 
-      await recordApproval(trx, instance, userId, comment);
+      await recordApproval(trx, instance, userId, decider, comment);
       await trx('stage_actions').insert({
         tenant_id: tenantId,
         workflow_instance_id: instanceId,
@@ -805,6 +848,7 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
         from_stage_order: instance.current_stage_order,
         to_stage_order: instance.current_stage_order,
         actor_id: userId,
+        on_behalf_of_id: onBehalfOfId,
         comment: comment || null,
       });
 
@@ -814,7 +858,7 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
       }
     }
 
-    const updated = await advanceInstance(trx, detail, userId, comment);
+    const updated = await advanceInstance(trx, detail, userId, comment, onBehalfOfId);
     return { ...updated, consensus: { type: consensusType, reached: true } };
   });
 }
@@ -832,7 +876,8 @@ async function sendBackInstance(tenantId, userId, instanceId, comment, targetSta
       throw new AppError(400, 'The current stage does not allow sending back');
     }
 
-    if (!(await mayDecide(stage, instance, userId, trx))) {
+    const decider = await findDecider(stage, instance, userId, trx);
+    if (!decider) {
       throw new AppError(403, 'You are not authorized to act on this instance right now');
     }
 
@@ -890,6 +935,7 @@ async function sendBackInstance(tenantId, userId, instanceId, comment, targetSta
       from_stage_order: instance.current_stage_order,
       to_stage_order: resolvedTargetStageOrder,
       actor_id: userId,
+      on_behalf_of_id: onBehalfOf(decider, userId),
       comment: comment || null,
     });
 
@@ -915,7 +961,8 @@ async function rejectInstance(tenantId, userId, instanceId, comment, expectedSta
       throw new AppError(400, 'The current stage does not allow rejecting');
     }
 
-    if (!(await mayDecide(stage, instance, userId, trx))) {
+    const decider = await findDecider(stage, instance, userId, trx);
+    if (!decider) {
       throw new AppError(403, 'You are not authorized to act on this instance right now');
     }
 
@@ -924,13 +971,15 @@ async function rejectInstance(tenantId, userId, instanceId, comment, expectedSta
         tenant_id: tenantId,
         workflow_instance_id: instanceId,
         stage_order: instance.current_stage_order,
-        user_id: userId,
+        user_id: decider,
+        acted_by_id: onBehalfOf(decider, userId) && userId,
         decision: 'rejected',
         comment: comment || null,
       })
       .onConflict(['tenant_id', 'workflow_instance_id', 'stage_order', 'user_id'])
       .merge({
         decision: 'rejected',
+        acted_by_id: onBehalfOf(decider, userId) && userId,
         comment: comment || null,
         created_at: trx.fn.now(),
       });
@@ -947,6 +996,7 @@ async function rejectInstance(tenantId, userId, instanceId, comment, expectedSta
       from_stage_order: instance.current_stage_order,
       to_stage_order: null,
       actor_id: userId,
+      on_behalf_of_id: onBehalfOf(decider, userId),
       comment: comment || null,
     });
 
@@ -1049,7 +1099,7 @@ async function reassignInstance(tenantId, adminId, instanceId, targetUserId, com
       comment: comment || null,
     });
 
-    await notifyUser(tenantId, instanceId, 'reassigned', targetUserId, {
+    await notifyAssignee(tenantId, instance, 'reassigned', targetUserId, {
       documentTypeName: documentType.name,
       stageName: stage.name,
     }, trx);
@@ -1181,6 +1231,7 @@ async function releaseClaimsAfterMembershipChange(tenantId, userId, adminId) {
 }
 
 module.exports = {
+  findCoveredUser,
   releaseClaimsAfterMembershipChange,
   getInstanceDetail,
   withLockedInstance,

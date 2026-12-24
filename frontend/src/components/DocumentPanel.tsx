@@ -15,7 +15,10 @@ interface RichTextPanelProps {
 interface DocumentPanelProps {
   format: ContentFormat;
   title: string;
+  // Left out until the text has loaded: saving an editor that never received
+  // it would replace the document with an empty one.
   richText?: RichTextPanelProps;
+  richTextError?: string;
   docxQueryKey?: unknown[];
   fetchDocxConfig?: () => Promise<OnlyOfficeConfig>;
   docxEnabled?: boolean;
@@ -37,6 +40,7 @@ export function DocumentPanel({
   format,
   title,
   richText,
+  richTextError,
   docxQueryKey,
   fetchDocxConfig,
   docxEnabled = true,
@@ -66,7 +70,8 @@ export function DocumentPanel({
   }, [isDocx, error, onError]);
 
   if (format === 'richtext') {
-    if (!richText) return null;
+    if (richTextError) return <PanelMessage tone="error">{richTextError}</PanelMessage>;
+    if (!richText) return <PanelMessage tone="muted">Loading the document…</PanelMessage>;
     return (
       <RichTextEditor
         title={title}

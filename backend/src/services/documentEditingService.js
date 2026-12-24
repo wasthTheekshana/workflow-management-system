@@ -3,7 +3,7 @@ const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { validateEnv } = require('../config/env');
 const { assertUuid } = require('../utils/validation');
-const { canAct } = require('../utils/workflowAuthorization');
+const { findEditorIdentity } = require('./actingIdentityService');
 const { signDownloadToken } = require('../utils/downloadToken');
 const { getInstanceDetail, getCurrentFileInfo } = require('./workflowInstanceService');
 const { stageVisit } = require('./editSessionService');
@@ -85,7 +85,7 @@ async function buildInstanceEditConfig(tenantId, instanceId, userId) {
   }
   const { relativePath, versionLabel } = await getCurrentFileInfo(tenantId, instanceId);
 
-  const mode = instance.status === 'in_progress' && canAct(stage, instance, userId) ? 'edit' : 'view';
+  const mode = instance.status === 'in_progress' && (await findEditorIdentity(stage, instance, userId)) ? 'edit' : 'view';
 
   const editorConfig = {
     mode,

@@ -1,6 +1,7 @@
 import { FormEvent, useState } from 'react';
 import { updateProfile } from '../api/auth';
 import { ApiError } from '../api/client';
+import { MyLeaveSection } from '../components/MyLeaveSection';
 
 export function ProfilePage() {
   const [fullName, setFullName] = useState('');
@@ -111,6 +112,8 @@ export function ProfilePage() {
           {isSavingPassword ? 'Saving...' : 'Save password'}
         </button>
       </form>
+
+      <MyLeaveSection />
     </div>
   );
 }

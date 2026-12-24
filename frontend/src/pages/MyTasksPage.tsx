@@ -34,6 +34,11 @@ function TaskCard({ task }: { task: TaskListItem }) {
               OR Consensus
             </span>
           )}
+          {task.covering_for && (
+            <span className="rounded bg-amber-50 px-1.5 py-0.5 text-[11px] font-semibold text-amber-800 border border-amber-200">
+              Covering for {task.covering_for.full_name || task.covering_for.email}
+            </span>
+          )}
           {task.has_approved && (
             <span className="rounded bg-green-50 px-1.5 py-0.5 text-[11px] font-semibold text-green-700 border border-green-200">
               ✓ Approved

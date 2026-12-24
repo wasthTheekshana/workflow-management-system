@@ -8,6 +8,7 @@ const {
   startInstance,
   startInstanceFromOwnDocument,
   getInstanceDetail,
+  findCoveredUser,
   claimInstance,
   unclaimInstance,
   addInstanceVersion,
@@ -123,6 +124,7 @@ router.get('/:id', async (req, res, next) => {
       contentFormat: documentType.content_format,
       workflowStages,
       stageApprovals,
+      actingFor: await findCoveredUser(req.user.tenantId, instance, stage, req.user.userId),
     });
   } catch (err) {
     next(err);

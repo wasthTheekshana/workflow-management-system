@@ -22,6 +22,7 @@ import { GroupDetailPage } from './pages/admin/GroupDetailPage';
 import { RolesPage } from './pages/admin/RolesPage';
 import { RoleDetailPage } from './pages/admin/RoleDetailPage';
 import { UsersPage } from './pages/admin/UsersPage';
+import { LeavePage } from './pages/admin/LeavePage';
 import { AnalyticsPage } from './pages/admin/AnalyticsPage';
 
 const queryClient = new QueryClient();
@@ -53,6 +54,7 @@ function App() {
                   <Route path="/admin/roles" element={<RolesPage />} />
                   <Route path="/admin/roles/:id" element={<RoleDetailPage />} />
                   <Route path="/admin/users" element={<UsersPage />} />
+                  <Route path="/admin/leave" element={<LeavePage />} />
                   <Route path="/admin/analytics" element={<AnalyticsPage />} />
                 </Route>
               </Route>

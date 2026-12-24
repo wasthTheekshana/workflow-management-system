@@ -40,6 +40,18 @@ function parseConsensusType(type) {
   return type;
 }
 
+async function parseEscalationUser(tenantId, userId) {
+  if (userId === undefined || userId === null || userId === '') {
+    return null;
+  }
+  assertUuid(userId, 'escalationUserId');
+  const user = await db('users').where({ tenant_id: tenantId, id: userId, is_active: true }).first('id');
+  if (!user) {
+    throw new AppError(400, 'escalationUserId must be an active user of your company');
+  }
+  return userId;
+}
+
 async function validateStageAssignment(
   tenantId,
   { assigneeType, assigneeUserId, assigneeRoleId, assigneeGroupId, assigneeGroupLevel, allowedActions },
@@ -145,9 +157,11 @@ async function addWorkflowStage(tenantId, workflowTemplateId, input) {
     allowedActions,
     slaHours,
     consensusType,
+    escalationUserId,
   } = input;
 
   const validConsensusType = parseConsensusType(consensusType);
+  const validEscalationUserId = await parseEscalationUser(tenantId, escalationUserId);
 
   if (!Number.isInteger(stageOrder) || stageOrder < 1) {
     throw new AppError(400, 'stageOrder must be a positive integer');
@@ -195,6 +209,7 @@ async function addWorkflowStage(tenantId, workflowTemplateId, input) {
       allowed_actions: JSON.stringify(actions),
       sla_hours: parsedSlaHours,
       consensus_type: validConsensusType,
+      escalation_user_id: validEscalationUserId,
     })
     .returning('*'));
 
@@ -233,6 +248,7 @@ async function updateWorkflowStage(tenantId, workflowTemplateId, stageOrder, inp
     allowedActions,
     slaHours,
     consensusType,
+    escalationUserId,
   } = input;
   assertRequiredString(name, 'name');
   const actions = await validateStageAssignment(tenantId, {
@@ -245,6 +261,7 @@ async function updateWorkflowStage(tenantId, workflowTemplateId, stageOrder, inp
   });
 
   const validConsensusType = parseConsensusType(consensusType);
+  const validEscalationUserId = await parseEscalationUser(tenantId, escalationUserId);
 
   let parsedSlaHours = null;
   if (slaHours !== undefined && slaHours !== null && slaHours !== '') {
@@ -270,6 +287,7 @@ async function updateWorkflowStage(tenantId, workflowTemplateId, stageOrder, inp
       allowed_actions: JSON.stringify(actions),
       sla_hours: parsedSlaHours,
       consensus_type: validConsensusType,
+      escalation_user_id: validEscalationUserId,
     })
     .returning('*'));
 

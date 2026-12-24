@@ -23,8 +23,16 @@ async function isInvolvedInInstance(tenantId, instance, stage, userId, isAdmin) 
     return true;
   }
 
-  // Covering for someone on leave opens their waiting work, not their archive.
+  // The rest is about waiting work only, and ends when the document is closed.
   if (instance.status !== 'in_progress') return false;
+
+  // Whoever is told about a late document may look at it while it is late.
+  const isToldLate = instance.overdue_sent_for && instance.overdue_sent_for.getTime() === instance.stage_due_at?.getTime();
+  if (isToldLate && stage?.escalation_user_id === userId) {
+    return true;
+  }
+
+  // Covering for someone on leave opens the work waiting for them.
   for (const coveredId of (await listIdentities(instance, userId)).slice(1)) {
     if (instance.claimed_by === coveredId || (await isUserEligibleApprover(tenantId, stage, coveredId))) return true;
   }

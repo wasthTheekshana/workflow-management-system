@@ -88,7 +88,7 @@ export function InstanceDetailPage() {
     retry: false,
   });
   const isRichText = detail?.contentFormat === 'richtext';
-  const { data: currentContent } = useQuery({
+  const { data: currentContent, error: contentError } = useQuery({
     queryKey: ['instanceContent', id],
     queryFn: () => getCurrentContent(id!),
     enabled: Boolean(id) && isRichText,
@@ -735,15 +735,16 @@ export function InstanceDetailPage() {
           format={detail.contentFormat}
           title={history?.documentType.name ?? 'Instance'}
           richText={
-            isRichText
+            currentContent
               ? {
-                  content: currentContent?.content ?? '',
+                  content: currentContent.content,
                   editable: isMine,
                   saving: saveContentMutation.isPending,
                   onSave: isMine ? (content) => saveContentMutation.mutate(content) : undefined,
                 }
               : undefined
           }
+          richTextError={contentError ? 'Failed to load the document. Refresh the page to try again.' : undefined}
           // Who may edit, or what they see, changes with each of these.
           docxQueryKey={[
             'instanceEditConfig',

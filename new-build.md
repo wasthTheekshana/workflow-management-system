@@ -8,6 +8,7 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 16 | Mobile-friendly redesign | ✅ Done | 2026-12-25 |
 | 15 | Working-hours deadlines | ✅ Done | 2026-12-25 |
 | 14 | Reminders and escalation for late documents | ✅ Done | 2026-12-24 |
 | 13 | Documents written in the system open with their text | ✅ Done | 2026-12-24 |
@@ -24,7 +25,21 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Items 1 to 14 are merged into `main`. Item 15 is on branch `feat/working-hours-deadlines`. Nothing is deployed yet.
+Items 1 to 16 are merged into `main`. Nothing is deployed yet.
+
+---
+
+## Build 6: Mobile-friendly redesign (2026-12-25)
+
+### 16. Mobile-friendly redesign ✅
+- **Before:** the pages were made for a computer. On a phone, tables and buttons were cut off or too small.
+- **Now:** every page has one new look and works on a phone, a tablet and a computer. The menu is a side bar on a computer and slides out on a phone.
+- **On a phone** tables become cards, buttons and fields are large enough to tap, and the decision buttons of a document stay at the bottom of the screen.
+- **Questions such as "Delete this role?"** open inside the page, no longer in the browser's own box.
+- **Everything from items 1 to 15 is kept.** Roles, Leave and Working hours were made after the redesign began, so they were changed to the new look too.
+- **Also fixed:** when a document cannot be loaded because of a connection or server problem, the page says so. Before, it said the document did not exist.
+- **Nothing changed on the server:** no migration and no new packages.
+- **Where:** `frontend/src/components/ui/` (shared buttons, fields, tables), `frontend/src/components/shell/` (menu and top bar), all pages. Design: `docs/superpowers/specs/2026-10-06-ui-redesign-design.md`.
 
 ---
 
@@ -174,6 +189,7 @@ Items 1 to 14 are merged into `main`. Item 15 is on branch `feat/working-hours-d
 
 | Issue | Effect |
 |---|---|
+| The server accepts 300 requests in 15 minutes from one internet address, and each open page uses about 60 of them to check for notifications | About five people in the same office can block each other with "Too many requests" |
 | Resubmitting a document does not notify the first approver | They only see it if they check My Tasks |
 | Resubmit can be used more than once on the same document | Duplicate documents |
 | Reassign has no effect on "all must approve" / "any can approve" stages | The new person cannot approve |
@@ -187,6 +203,5 @@ Items 1 to 14 are merged into `main`. Item 15 is on branch `feat/working-hours-d
 
 | Development | Status |
 |---|---|
-| Mobile-friendly redesign (spec: `docs/superpowers/specs/2026-10-06-ui-redesign-design.md`) | ⏳ Planned |
 | Request forms with custom fields | ⏳ Planned |
 | Conditional routing (for example, by amount) | ⏳ Planned |

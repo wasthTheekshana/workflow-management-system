@@ -25,6 +25,7 @@ import { addComment, listComments } from '../api/comments';
 import {
   deleteAttachment,
   downloadAttachment,
+  InstanceAttachment,
   listAttachments,
   uploadAttachment,
 } from '../api/attachments';
@@ -33,6 +34,26 @@ import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
 import { DocumentPanel } from '../components/DocumentPanel';
 import { DocumentDiffViewer } from '../components/DocumentDiffViewer';
+import {
+  Badge,
+  Button,
+  ConfirmSheet,
+  Field,
+  InlineError,
+  Input,
+  PageHeader,
+  Panel,
+  Select,
+  Sheet,
+  Spinner,
+  Tabs,
+  Textarea,
+  buttonClass,
+  statusTone,
+  tabPanelProps,
+} from '../components/ui';
+import { AuditTimeline } from '../components/instance/AuditTimeline';
+import { DecisionBar } from '../components/instance/DecisionBar';
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
@@ -52,6 +73,8 @@ function canActLocally(stage: StageInfo, instance: WorkflowInstance, userId: str
   return false;
 }
 
+const DETAIL_TABS_PREFIX = 'instance-detail';
+
 export function InstanceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { decoded } = useAuth();
@@ -66,6 +89,9 @@ export function InstanceDetailPage() {
   const [targetStageOrder, setTargetStageOrder] = useState<number | null>(null);
   const [sendBackComment, setSendBackComment] = useState('');
   const [isDiffModalOpen, setIsDiffModalOpen] = useState(false);
+  const [tab, setTab] = useState<'document' | 'activity' | 'files'>('document');
+  const [confirmReject, setConfirmReject] = useState(false);
+  const [attachmentToDelete, setAttachmentToDelete] = useState<InstanceAttachment | null>(null);
   const [hasUnsentEdits, setHasUnsentEdits] = useState(false);
 
   const {
@@ -251,14 +277,16 @@ export function InstanceDetailPage() {
     event.target.value = '';
   }
 
-  if (isLoading) return <p className="text-sm text-gray-500">Loading...</p>;
+  if (isLoading) return <Spinner />;
   if (!detail) {
     return (
-      <p className="text-sm text-red-700">
+      <InlineError>
         {detailError instanceof ApiError && detailError.status === 403
           ? 'You do not have access to this document. Only its submitter, its approvers and administrators can open it.'
-          : 'Instance not found.'}
-      </p>
+          : detailError instanceof ApiError && detailError.status === 404
+            ? 'Document not found.'
+            : 'The document could not be loaded. Refresh the page to try again.'}
+      </InlineError>
     );
   }
 
@@ -304,588 +332,603 @@ export function InstanceDetailPage() {
   const allStages = detail.workflowStages || history?.workflowStages || [];
   const previousStages = allStages.filter((s) => s.stage_order < (instance.current_stage_order ?? 1));
 
+  const ticketLabel = `WF-${String(instance.ticket_number).padStart(6, '0')}`;
+  const sla = getSlaBadgeInfo(instance.stage_due_at, instance.is_overdue, instance.status);
+  const statusLabel =
+    instance.status === 'in_progress'
+      ? 'In Progress'
+      : instance.status === 'completed'
+      ? 'Completed'
+      : instance.status === 'rejected'
+      ? 'Rejected'
+      : 'Cancelled';
+  const showForward = isMine && currentStage.allowed_actions.includes('forward');
+  const showSendBack =
+    isMine && currentStage.allowed_actions.includes('send_back') && instance.current_stage_order > 1;
+  const showReject = isMine && currentStage.allowed_actions.includes('reject');
+  const hasDecisionButtons =
+    canClaim || canUnclaim || canCancel || canResubmit || showForward || showSendBack || showReject;
+  const timeFormat: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' };
+  const docIcon = (
+    <svg className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden>
+      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+    </svg>
+  );
+  const show = (t: 'document' | 'activity' | 'files') => (tab === t ? '' : 'hidden lg:block');
+  // Several sections share the 'document' tab: only the first carries the panel id that the tab's aria-controls targets.
+  const panel = (t: 'document' | 'activity' | 'files', primary = false) => {
+    const { id, ...rest } = tabPanelProps(DETAIL_TABS_PREFIX, t);
+    return primary ? { id, ...rest } : rest;
+  };
+
   return (
-    <div className="flex flex-col gap-6 lg:flex-row">
-      <div className="max-w-2xl flex-shrink-0 lg:w-[28rem]">
-        <h1 className="mb-1 text-xl font-bold">
-          WF-{String(instance.ticket_number).padStart(6, '0')} — {history?.documentType.name ?? 'Instance'}
-        </h1>
-        <div className="mb-4 flex flex-wrap items-center gap-2 text-sm text-gray-600">
-          <span>
-            Stage: <strong className="text-gray-900">{currentStage ? currentStage.name : '—'}</strong>
-            {currentStage?.assignee_type === 'group' && currentStage.assignee_group_level
-              ? ` (Group Level ${currentStage.assignee_group_level})`
-              : ''}
-          </span>
-          <span>•</span>
-          <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${
-              instance.status === 'in_progress'
-                ? 'bg-blue-100 text-blue-800'
-                : instance.status === 'completed'
-                ? 'bg-green-100 text-green-800'
-                : instance.status === 'rejected'
-                ? 'bg-red-100 text-red-800'
-                : 'bg-zinc-200 text-zinc-800'
-            }`}
-          >
-            {instance.status === 'in_progress'
-              ? 'In Progress'
-              : instance.status === 'completed'
-              ? 'Completed'
-              : instance.status === 'rejected'
-              ? 'Rejected'
-              : 'Cancelled'}
-          </span>
-          {currentStage?.consensus_type === 'all' && (
-            <span className="inline-flex items-center rounded-full bg-purple-100 px-2.5 py-0.5 text-xs font-semibold text-purple-800 border border-purple-200">
-              AND Consensus
-            </span>
-          )}
-          {currentStage?.consensus_type === 'any' && (
-            <span className="inline-flex items-center rounded-full bg-cyan-100 px-2.5 py-0.5 text-xs font-semibold text-cyan-800 border border-cyan-200">
-              OR Consensus
-            </span>
-          )}
-          {(() => {
-            const sla = getSlaBadgeInfo(instance.stage_due_at, instance.is_overdue, instance.status);
-            return sla ? (
-              <>
-                <span>•</span>
-                <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs ${sla.className}`}>
-                  {sla.label}
-                </span>
-              </>
-            ) : null;
-          })()}
-        </div>
-
-        {instance.status === 'in_progress' && (currentStage?.sla_hours || instance.stage_due_at) && (
-          <div className="mb-4 rounded-lg border border-indigo-100 bg-indigo-50/50 p-3 text-xs text-indigo-900">
-            <div className="flex items-center justify-between">
-              <span className="font-semibold text-indigo-950">Stage SLA Tracking</span>
-              {currentStage?.sla_hours && (
-                <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-medium text-indigo-800">
-                  Target: {formatLimit(currentStage.sla_hours, workingHours)}
-                </span>
-              )}
-            </div>
-            <div className="mt-1 flex flex-wrap gap-x-4 gap-y-1 text-indigo-700">
-              {instance.stage_entered_at && (
-                <span>Started: {new Date(instance.stage_entered_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}</span>
-              )}
-              {instance.stage_due_at && (
-                <span>Due: {new Date(instance.stage_due_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' })}</span>
-              )}
-            </div>
-          </div>
-        )}
-
-        {instance.status === 'in_progress' && isConsensusStage && stageApprovals && (
-          <div className="mb-6 rounded-lg border border-purple-200 bg-purple-50/40 p-4 text-xs text-purple-950">
-            <div className="flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <span className="font-semibold text-sm text-purple-900">
-                  {stageApprovals.consensusType === 'all' ? 'Parallel AND Consensus' : 'Parallel OR Consensus'}
-                </span>
-                <span className="rounded-full bg-purple-100 px-2 py-0.5 text-xs font-semibold text-purple-700 border border-purple-200">
-                  {stageApprovals.approvedCount} / {stageApprovals.totalRequired} Approved
-                </span>
-              </div>
-              <span className="text-xs text-purple-700">
-                {stageApprovals.consensusType === 'all' ? 'All members required' : 'Any 1 member required'}
-              </span>
-            </div>
-
-            <div className="mt-2.5 h-2 w-full overflow-hidden rounded-full bg-purple-200">
-              <div
-                className="h-full bg-purple-600 transition-all duration-300"
-                style={{
-                  width: `${Math.min(100, Math.round((stageApprovals.approvedCount / Math.max(1, stageApprovals.totalRequired)) * 100))}%`,
-                }}
-              />
-            </div>
-
-            <div className="mt-3 space-y-1.5 divide-y divide-purple-100">
-              {stageApprovals.eligibleApprovers.map((approver) => (
-                <div key={approver.id} className="pt-1.5 flex items-center justify-between text-xs">
-                  <div className="flex items-center gap-1.5">
-                    {approver.hasApproved ? (
-                      <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-green-100 text-green-700 font-bold text-[10px]">
-                        ✓
-                      </span>
-                    ) : (
-                      <span className="inline-flex h-4 w-4 items-center justify-center rounded-full bg-amber-100 text-amber-700 font-bold text-[10px]">
-                        ⏳
-                      </span>
-                    )}
-                    <span className="font-medium text-gray-800">{approver.email}</span>
-                    {approver.level && (
-                      <span className="rounded bg-purple-100 px-1 py-0.2 text-[10px] text-purple-800 font-semibold">
-                        Lv {approver.level}
-                      </span>
-                    )}
-                  </div>
-                  <div>
-                    {approver.hasApproved ? (
-                      <span className="text-green-700 font-semibold">
-                        Approved{approver.actedByEmail ? ` by ${approver.actedByEmail}` : ''} {approver.approvedAt ? `(${new Date(approver.approvedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})` : ''}
-                      </span>
-                    ) : (
-                      <span className="text-amber-700">Pending Approval</span>
-                    )}
-                  </div>
-                </div>
-              ))}
-            </div>
-
-            {hasAlreadyApproved && (
-              <div className="mt-3 rounded bg-green-50 p-2 text-xs font-medium text-green-800 border border-green-200 flex items-center gap-1.5">
-                <span>✓</span> You have approved this stage. Waiting for remaining required members.
-              </div>
-            )}
-          </div>
-        )}
-
-        {detail.actingFor && (
-          <p className="mb-6 rounded border border-amber-200 bg-amber-50 p-2 text-sm text-amber-800">
-            {detail.actingFor.full_name || detail.actingFor.email} is on leave. You are covering, and the history will show that
-            you acted for them.
-          </p>
-        )}
-
-        {error && <p className="mb-6 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-
-        <div className="mb-6 flex flex-wrap gap-2">
-          {!isRichText && (
-            <>
-              <button
-                onClick={() => downloadMutation.mutate()}
-                disabled={downloadMutation.isPending}
-                className="rounded border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-gray-50"
-              >
-                Download current file
-              </button>
-              <button
-                onClick={() => invalidateAll()}
-                className="rounded border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-gray-50"
-              >
-                Refresh status
-              </button>
-            </>
-          )}
-
-          {canClaim && (
-            <button
-              onClick={() => claimMutation.mutate()}
-              disabled={claimMutation.isPending}
-              className="rounded bg-blue-600 px-3 py-2 text-sm text-white hover:bg-blue-700"
-            >
-              Claim
-            </button>
-          )}
-
-          {canUnclaim && (
-            <button
-              onClick={() => unclaimMutation.mutate()}
-              disabled={cannotDecideYet}
-              className="rounded border border-amber-300 bg-amber-50 px-3 py-2 text-sm font-medium text-amber-800 hover:bg-amber-100 disabled:opacity-50"
-            >
-              Release / Unclaim
-            </button>
-          )}
-
-          {canCancel && (
-            <button
-              onClick={() => {
-                setCancelReason('');
-                setIsCancelModalOpen(true);
-              }}
-              className="rounded border border-red-300 bg-red-50 px-3 py-2 text-sm font-medium text-red-700 hover:bg-red-100"
-            >
-              Cancel Workflow
-            </button>
-          )}
-
-          <button
-            onClick={() => setIsDiffModalOpen(true)}
-            className="rounded border border-indigo-200 bg-indigo-50 px-3 py-2 text-sm font-medium text-indigo-700 hover:bg-indigo-100 flex items-center gap-1.5"
-          >
-            <svg className="w-4 h-4 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Compare Revisions
-          </button>
-
-          {isMine && !isRichText && (
-            <label className="rounded border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-gray-50">
-              Upload new version
-              <input
-                type="file"
-                onChange={handleFileChange}
-                className="hidden"
-                disabled={uploadMutation.isPending}
-              />
-            </label>
-          )}
-
-          {canResubmit && (
-            <button
-              onClick={() => resubmitMutation.mutate()}
-              disabled={resubmitMutation.isPending}
-              className="rounded bg-blue-600 px-3 py-2 text-sm text-white hover:bg-blue-700"
-            >
-              Resubmit
-            </button>
-          )}
-        </div>
-
-        {isMine && (
-          <div className="mb-6 rounded border border-gray-200 bg-white p-4">
-            <label className="mb-3 block text-sm">
-              Comment (optional)
-              <input
-                type="text"
-                value={comment}
-                onChange={(e) => setComment(e.target.value)}
-                className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-              />
-            </label>
-            <div className="flex gap-2">
-              {currentStage.allowed_actions.includes('forward') && (
-                <button
-                  onClick={() => forwardMutation.mutate()}
-                  disabled={cannotDecideYet}
-                  className="rounded bg-green-600 px-3 py-2 text-sm font-medium text-white hover:bg-green-700 disabled:opacity-50"
-                >
-                  {isConsensusStage ? 'Approve Stage' : 'Forward'}
-                </button>
-              )}
-              {currentStage.allowed_actions.includes('send_back') && instance.current_stage_order > 1 && (
-                <button
-                  onClick={() => {
-                    setTargetStageOrder(instance.current_stage_order - 1);
-                    setSendBackComment(comment);
-                    setIsSendBackModalOpen(true);
-                  }}
-                  disabled={cannotDecideYet}
-                  className="rounded bg-yellow-600 px-3 py-2 text-sm text-white hover:bg-yellow-700 disabled:opacity-50"
-                >
-                  Send Back
-                </button>
-              )}
-              {currentStage.allowed_actions.includes('reject') && (
-                <button
-                  onClick={() => {
-                    if (window.confirm('Reject this document? This cannot be undone.')) {
-                      rejectMutation.mutate();
-                    }
-                  }}
-                  disabled={cannotDecideYet}
-                  className="rounded bg-red-600 px-3 py-2 text-sm text-white hover:bg-red-700 disabled:opacity-50"
-                >
-                  Reject
-                </button>
-              )}
-            </div>
-            {hasUnsentEdits && !isDeciding && (
-              <p className="mt-2 text-xs text-gray-600">Saving your edits… you can decide in a moment.</p>
-            )}
-          </div>
-        )}
-
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-sm font-semibold text-gray-700">Version History</h2>
-          <button
-            onClick={() => setIsDiffModalOpen(true)}
-            className="inline-flex items-center gap-1.5 rounded-lg border border-indigo-200 bg-indigo-50 px-2.5 py-1 text-xs font-semibold text-indigo-700 hover:bg-indigo-100 hover:border-indigo-300 transition-colors"
-          >
-            <svg className="w-3.5 h-3.5 text-indigo-600" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-            </svg>
-            Compare Revisions / Redline Diff
-          </button>
-        </div>
-        <ul className="mb-6 divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-          {history?.versions.map((version) => (
-            <li key={version.id} className="px-4 py-3 text-sm">
-              v{version.version_number} — {new Date(version.created_at).toLocaleString()}
-            </li>
-          ))}
-          {history?.versions.length === 0 && (
-            <li className="px-4 py-3 text-sm text-gray-500">No versions uploaded yet.</li>
-          )}
-        </ul>
-
-        <h2 className="mb-2 text-sm font-semibold text-gray-700">Audit Log</h2>
-        <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-          {history?.auditLog.map((action) => (
-            <li key={action.id} className="px-4 py-3 text-sm">
-              <span className="font-medium">{action.action_type}</span>
-              {' — '}
-              {new Date(action.created_at).toLocaleString()}
-              {action.actor_name && (
-                <span className="block text-gray-600">
-                  {action.actor_name}
-                  {action.on_behalf_of_name && ` on behalf of ${action.on_behalf_of_name}`}
-                </span>
-              )}
-              {action.comment && <span className="block text-gray-600">"{action.comment}"</span>}
-            </li>
-          ))}
-          {history?.auditLog.length === 0 && (
-            <li className="px-4 py-3 text-sm text-gray-500">No actions recorded yet.</li>
-          )}
-        </ul>
-
-        <div className="mb-6 mt-6">
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-sm font-semibold text-gray-700">
-              Supporting Attachments {attachments && attachments.length > 0 ? `(${attachments.length})` : ''}
-            </h2>
-            {instance.status === 'in_progress' && detail.canAddFiles && (
-              <label className="cursor-pointer rounded bg-blue-50 px-2.5 py-1 text-xs font-semibold text-blue-700 hover:bg-blue-100 border border-blue-200">
-                + Add File
-                <input
-                  type="file"
-                  onChange={handleAttachmentUpload}
-                  disabled={uploadAttachmentMutation.isPending}
-                  className="hidden"
-                />
-              </label>
-            )}
-          </div>
-          {uploadAttachmentMutation.isPending && (
-            <p className="mb-2 text-xs text-blue-600 animate-pulse">Uploading attachment...</p>
-          )}
-          <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white shadow-sm">
-            {attachments?.map((att) => {
-              const canDelete =
-                instance.status === 'in_progress' &&
-                (att.uploaded_by === decoded?.userId || decoded?.isAdmin);
-
-              return (
-                <li key={att.id} className="p-3 text-sm flex flex-col gap-1.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-gray-800 break-all text-xs sm:text-sm">{att.file_name}</span>
-                    <span className="shrink-0 text-xs text-gray-500 font-mono bg-gray-50 px-1.5 py-0.5 rounded border border-gray-200">
-                      {formatBytes(att.file_size_bytes)}
-                    </span>
-                  </div>
-                  <div className="flex items-center justify-between text-xs text-gray-500">
-                    <span>
-                      {att.uploader_name || att.uploader_email || 'User'} • {new Date(att.created_at).toLocaleDateString()}
-                    </span>
-                    <div className="flex items-center gap-3">
-                      <button
-                        type="button"
-                        onClick={() => downloadAttachment(instance.id, att.id, att.file_name)}
-                        className="text-blue-600 hover:text-blue-800 hover:underline font-medium"
-                      >
-                        Download
-                      </button>
-                      {canDelete && (
-                        <button
-                          type="button"
-                          onClick={() => {
-                            if (window.confirm(`Delete attachment "${att.file_name}"?`)) {
-                              deleteAttachmentMutation.mutate(att.id);
-                            }
-                          }}
-                          disabled={deleteAttachmentMutation.isPending}
-                          className="text-red-600 hover:text-red-800 hover:underline font-medium"
-                        >
-                          Delete
-                        </button>
-                      )}
-                    </div>
-                  </div>
-                </li>
-              );
-            })}
-            {(!attachments || attachments.length === 0) && (
-              <li className="px-4 py-3 text-sm text-gray-500">No supporting attachments uploaded yet.</li>
-            )}
-          </ul>
-        </div>
-
-        {instanceCommentsError instanceof ApiError && instanceCommentsError.status !== 403 && (
-          <p className="mb-3 mt-6 rounded bg-red-50 p-2 text-sm text-red-700">Could not load comments.</p>
-        )}
-        {instanceComments && (
+    <div className="pb-24 lg:pb-0">
+      <PageHeader
+        title={`${ticketLabel} — ${history?.documentType.name ?? 'Instance'}`}
+        description={`Stage: ${currentStage ? currentStage.name : '—'}${
+          currentStage?.assignee_type === 'group' && currentStage.assignee_group_level
+            ? ` (Group Level ${currentStage.assignee_group_level})`
+            : ''
+        }`}
+        actions={
           <>
-            <h2 className="mb-2 mt-6 text-sm font-semibold text-gray-700">Comments</h2>
-            <ul className="mb-3 divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-              {instanceComments.map((c) => (
-                <li key={c.id} className="px-4 py-3 text-sm">
-                  <span className="font-medium">{c.author_name}</span>
-                  {' — '}
-                  {new Date(c.created_at).toLocaleString()}
-                  <p className="mt-1 text-gray-700">{c.body}</p>
-                </li>
-              ))}
-              {instanceComments.length === 0 && (
-                <li className="px-4 py-3 text-sm text-gray-500">No comments yet.</li>
-              )}
-            </ul>
-            <div className="flex gap-2">
-              <input
-                type="text"
-                value={commentBody}
-                onChange={(e) => setCommentBody(e.target.value)}
-                placeholder="Add a comment"
-                className="flex-1 rounded border border-gray-300 px-3 py-2 text-sm"
-              />
-              <button
-                onClick={() => addCommentMutation.mutate(commentBody)}
-                disabled={addCommentMutation.isPending || commentBody.trim().length === 0}
-                className="rounded bg-blue-600 px-3 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-              >
-                Post
-              </button>
-            </div>
+            <Badge tone={statusTone(instance.status)}>{statusLabel}</Badge>
+            {currentStage?.consensus_type === 'all' && <Badge tone="consensus">AND Consensus</Badge>}
+            {currentStage?.consensus_type === 'any' && <Badge tone="consensus">OR Consensus</Badge>}
+            {sla && (
+              <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs ${sla.className}`}>
+                {sla.label}
+              </span>
+            )}
           </>
-        )}
-      </div>
+        }
+      />
 
-      <div className="min-h-[70vh] flex-1">
-        <DocumentPanel
-          format={detail.contentFormat}
-          title={history?.documentType.name ?? 'Instance'}
-          richText={
-            currentContent
-              ? {
-                  content: currentContent.content,
-                  editable: isMine,
-                  saving: saveContentMutation.isPending,
-                  onSave: isMine ? (content) => saveContentMutation.mutate(content) : undefined,
-                }
-              : undefined
-          }
-          richTextError={contentError ? 'Failed to load the document. Refresh the page to try again.' : undefined}
-          // Who may edit, or what they see, changes with each of these.
-          docxQueryKey={[
-            'instanceEditConfig',
-            id,
-            instance.status,
-            instance.stage_entered_at,
-            instance.claimed_by,
-            latestVersionNumber,
+      {detail.actingFor && (
+        <p className="mb-4 rounded-control bg-status-due-bg px-3 py-2 text-status-due">
+          {detail.actingFor.full_name || detail.actingFor.email} is on leave. You are covering, and the history will show that
+          you acted for them.
+        </p>
+      )}
+
+      {error && (
+        <div className="mb-4">
+          <InlineError>{error}</InlineError>
+        </div>
+      )}
+
+      <div className="lg:hidden">
+        <Tabs
+          idPrefix={DETAIL_TABS_PREFIX}
+          tabs={[
+            { id: 'document', label: 'Document' },
+            { id: 'activity', label: 'Activity' },
+            { id: 'files', label: 'Files', count: attachments?.length },
           ]}
-          // The history says which version is the latest, so the editor waits for it.
-          fetchDocxConfig={isHistoryLoading ? undefined : () => getInstanceEditConfig(id!)}
-          onError={setError}
-          onUnsentEditsChange={setHasUnsentEdits}
-          lockedMessage={isDeciding ? 'Saving the document before your decision…' : undefined}
+          active={tab}
+          onChange={(t) => setTab(t as 'document' | 'activity' | 'files')}
         />
       </div>
 
-      {isCancelModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/40 p-4">
-          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
-            <h2 className="text-lg font-bold text-gray-900">Cancel Workflow Instance</h2>
-            <p className="mt-1 text-sm text-gray-500">
-              Are you sure you want to cancel WF-{String(instance.ticket_number).padStart(6, '0')}? This workflow will be terminated immediately.
-            </p>
-            <div className="mt-4">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-gray-600">
-                Cancellation Reason (Optional)
-              </label>
-              <textarea
-                rows={3}
-                value={cancelReason}
-                onChange={(e) => setCancelReason(e.target.value)}
-                placeholder="e.g., Request abandoned or submitted by mistake"
-                className="mt-1 w-full rounded border border-gray-300 p-2 text-sm focus:border-red-500 focus:outline-none"
-              />
-            </div>
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsCancelModalOpen(false)}
-                disabled={cancelMutation.isPending}
-                className="rounded border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-              >
-                Keep Active
-              </button>
-              <button
-                type="button"
-                onClick={() => cancelMutation.mutate()}
-                disabled={cancelMutation.isPending}
-                className="rounded bg-red-600 px-4 py-2 text-sm font-medium text-white hover:bg-red-700 disabled:opacity-50"
-              >
-                {cancelMutation.isPending ? 'Cancelling...' : 'Confirm Cancellation'}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
-
-      {isSendBackModalOpen && (
-        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
-          <div className="w-full max-w-md rounded-lg bg-white p-6 shadow-xl">
-            <h3 className="text-lg font-bold text-gray-900">Send Back Document</h3>
-            <p className="mt-1 text-sm text-gray-600">
-              Select which previous stage you want to return this document to.
-            </p>
-
-            <div className="mt-4">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-gray-600">
-                Target Stage
-              </label>
-              {previousStages.length > 0 ? (
-                <select
-                  value={targetStageOrder ?? instance.current_stage_order - 1}
-                  onChange={(e) => setTargetStageOrder(Number(e.target.value))}
-                  className="mt-1 w-full rounded border border-gray-300 p-2 text-sm focus:border-yellow-500 focus:outline-none"
-                >
-                  {previousStages.map((s) => (
-                    <option key={s.id} value={s.stage_order}>
-                      Stage {s.stage_order}: {s.name}
-                    </option>
-                  ))}
-                </select>
-              ) : (
-                <p className="mt-1 text-sm text-gray-600">
-                  Stage {instance.current_stage_order - 1} (Previous Stage)
-                </p>
+      <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
+        <div className="contents min-w-0 lg:flex lg:flex-col lg:gap-5">
+          <div {...panel('document', true)} className={`min-w-0 ${show('document')}`}>
+            <div className="mb-4 flex flex-wrap gap-2">
+              {!isRichText && (
+                <>
+                  <Button
+                    type="button"
+                    variant="secondary"
+                    onClick={() => downloadMutation.mutate()}
+                    disabled={downloadMutation.isPending}
+                  >
+                    Download current file
+                  </Button>
+                  <Button type="button" variant="secondary" onClick={() => invalidateAll()}>
+                    Refresh status
+                  </Button>
+                </>
+              )}
+              <Button type="button" variant="secondary" onClick={() => setIsDiffModalOpen(true)}>
+                {docIcon}
+                Compare Revisions
+              </Button>
+              {isMine && !isRichText && (
+                <label className={`${buttonClass('secondary')} cursor-pointer`}>
+                  Upload new version
+                  <input
+                    type="file"
+                    onChange={handleFileChange}
+                    className="hidden"
+                    disabled={uploadMutation.isPending}
+                  />
+                </label>
               )}
             </div>
 
-            <div className="mt-4">
-              <label className="block text-xs font-semibold uppercase tracking-wider text-gray-600">
-                Feedback / Reason for Return (Optional)
-              </label>
-              <textarea
-                rows={3}
-                value={sendBackComment}
-                onChange={(e) => setSendBackComment(e.target.value)}
-                placeholder="Explain what needs to be changed or corrected..."
-                className="mt-1 w-full rounded border border-gray-300 p-2 text-sm focus:border-yellow-500 focus:outline-none"
+            {isMine && (
+              <Panel>
+                <Field label="Comment (optional)">
+                  <Input type="text" value={comment} onChange={(e) => setComment(e.target.value)} />
+                </Field>
+                <p className="-mt-2 text-xs text-muted">Included with your approve, send back or reject decision.</p>
+              </Panel>
+            )}
+          </div>
+
+          {hasDecisionButtons && (
+          <DecisionBar note={hasUnsentEdits && !isDeciding ? 'Saving your edits… you can decide in a moment.' : undefined}>
+            {showForward && (
+              <Button type="button" onClick={() => forwardMutation.mutate()} disabled={cannotDecideYet}>
+                {isConsensusStage ? 'Approve Stage' : 'Forward'}
+              </Button>
+            )}
+            {canClaim && (
+              <Button type="button" onClick={() => claimMutation.mutate()} disabled={claimMutation.isPending}>
+                Claim
+              </Button>
+            )}
+            {canResubmit && (
+              <Button type="button" onClick={() => resubmitMutation.mutate()} disabled={resubmitMutation.isPending}>
+                Resubmit
+              </Button>
+            )}
+            {showSendBack && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => {
+                  setTargetStageOrder(instance.current_stage_order - 1);
+                  setSendBackComment(comment);
+                  setIsSendBackModalOpen(true);
+                }}
+                disabled={cannotDecideYet}
+              >
+                Send Back
+              </Button>
+            )}
+            {canUnclaim && (
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() => unclaimMutation.mutate()}
+                disabled={cannotDecideYet}
+              >
+                Release / Unclaim
+              </Button>
+            )}
+            {showReject && (
+              <Button
+                type="button"
+                variant="danger"
+                onClick={() => setConfirmReject(true)}
+                disabled={cannotDecideYet}
+              >
+                Reject
+              </Button>
+            )}
+            {canCancel && (
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={() => {
+                  setCancelReason('');
+                  setIsCancelModalOpen(true);
+                }}
+              >
+                Cancel Workflow
+              </Button>
+            )}
+          </DecisionBar>
+          )}
+
+          <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
+            <div className="min-h-[70vh] min-w-0">
+              <DocumentPanel
+                format={detail.contentFormat}
+                title={history?.documentType.name ?? 'Instance'}
+                richText={
+                  currentContent
+                    ? {
+                        content: currentContent.content,
+                        editable: isMine,
+                        saving: saveContentMutation.isPending,
+                        onSave: isMine ? (content) => saveContentMutation.mutate(content) : undefined,
+                      }
+                    : undefined
+                }
+                richTextError={contentError ? 'Failed to load the document. Refresh the page to try again.' : undefined}
+                // Who may edit, or what they see, changes with each of these.
+                docxQueryKey={[
+                  'instanceEditConfig',
+                  id,
+                  instance.status,
+                  instance.stage_entered_at,
+                  instance.claimed_by,
+                  latestVersionNumber,
+                ]}
+                // The history says which version is the latest, so the editor waits for it.
+                fetchDocxConfig={isHistoryLoading ? undefined : () => getInstanceEditConfig(id!)}
+                onError={setError}
+                onUnsentEditsChange={setHasUnsentEdits}
+                lockedMessage={isDeciding ? 'Saving the document before your decision…' : undefined}
               />
             </div>
+          </div>
 
-            <div className="mt-6 flex justify-end gap-2">
-              <button
-                type="button"
-                onClick={() => setIsSendBackModalOpen(false)}
-                disabled={sendBackMutation.isPending}
-                className="rounded border border-gray-300 px-4 py-2 text-sm text-gray-700 hover:bg-gray-50"
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                onClick={() => sendBackMutation.mutate()}
-                disabled={sendBackMutation.isPending}
-                className="rounded bg-yellow-600 px-4 py-2 text-sm font-medium text-white hover:bg-yellow-700 disabled:opacity-50"
-              >
-                {sendBackMutation.isPending ? 'Sending Back...' : 'Confirm Send Back'}
-              </button>
-            </div>
+          <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
+            <Panel
+              title="Version History"
+              padded={false}
+              actions={
+                <Button type="button" variant="secondary" onClick={() => setIsDiffModalOpen(true)}>
+                  {docIcon}
+                  Compare Revisions / Redline Diff
+                </Button>
+              }
+            >
+              <ul className="divide-y divide-rule">
+                {history?.versions.map((version) => (
+                  <li key={version.id} className="break-words px-4 py-3">
+                    v{version.version_number} — {new Date(version.created_at).toLocaleString()}
+                  </li>
+                ))}
+                {history?.versions.length === 0 && (
+                  <li className="px-4 py-3 text-muted">No versions uploaded yet.</li>
+                )}
+              </ul>
+            </Panel>
           </div>
         </div>
-      )}
+
+        <div className="contents min-w-0 lg:flex lg:flex-col lg:gap-5">
+          {instance.status === 'in_progress' && (currentStage?.sla_hours || instance.stage_due_at) && (
+            <div {...panel('document')} className={`order-first min-w-0 lg:order-none ${show('document')}`}>
+              <Panel
+                title="Stage SLA Tracking"
+                actions={
+                  currentStage?.sla_hours ? (
+                    <Badge tone="due">Target: {formatLimit(currentStage.sla_hours, workingHours)}</Badge>
+                  ) : undefined
+                }
+              >
+                <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
+                  {instance.stage_entered_at && (
+                    <span>Started: {new Date(instance.stage_entered_at).toLocaleTimeString([], timeFormat)}</span>
+                  )}
+                  {instance.stage_due_at && (
+                    <span>Due: {new Date(instance.stage_due_at).toLocaleTimeString([], timeFormat)}</span>
+                  )}
+                </div>
+              </Panel>
+            </div>
+          )}
+
+          {instance.status === 'in_progress' && isConsensusStage && stageApprovals && (
+            <div {...panel('document')} className={`order-first min-w-0 lg:order-none ${show('document')}`}>
+              <Panel
+                title={stageApprovals.consensusType === 'all' ? 'Parallel AND Consensus' : 'Parallel OR Consensus'}
+                actions={
+                  <Badge tone="consensus">
+                    {stageApprovals.approvedCount} / {stageApprovals.totalRequired} Approved
+                  </Badge>
+                }
+              >
+                <p className="mb-2 text-xs text-muted">
+                  {stageApprovals.consensusType === 'all' ? 'All members required' : 'Any 1 member required'}
+                </p>
+                <div className="h-2 w-full overflow-hidden rounded-full bg-status-consensus-bg">
+                  <div
+                    className="h-full bg-status-consensus transition-all duration-300"
+                    style={{
+                      width: `${Math.min(100, Math.round((stageApprovals.approvedCount / Math.max(1, stageApprovals.totalRequired)) * 100))}%`,
+                    }}
+                  />
+                </div>
+
+                <ul className="mt-3 divide-y divide-rule">
+                  {stageApprovals.eligibleApprovers.map((approver) => (
+                    <li key={approver.id} className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 py-2">
+                      <div className="flex min-w-0 items-center gap-1.5">
+                        <Badge tone={approver.hasApproved ? 'approved' : 'due'}>
+                          {approver.hasApproved ? '✓' : '⏳'}
+                        </Badge>
+                        <span className="min-w-0 break-words font-medium">{approver.email}</span>
+                        {approver.level && <Badge tone="consensus">Lv {approver.level}</Badge>}
+                      </div>
+                      {approver.hasApproved ? (
+                        <span className="text-xs font-semibold text-status-approved">
+                          Approved{approver.actedByEmail ? ` by ${approver.actedByEmail}` : ''}{' '}
+                          {approver.approvedAt
+                            ? `(${new Date(approver.approvedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`
+                            : ''}
+                        </span>
+                      ) : (
+                        <span className="text-xs text-status-due">Pending Approval</span>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+
+                {hasAlreadyApproved && (
+                  <p className="mt-3 rounded-control bg-status-approved-bg px-3 py-2 text-xs font-medium text-status-approved">
+                    ✓ You have approved this stage. Waiting for remaining required members.
+                  </p>
+                )}
+              </Panel>
+            </div>
+          )}
+
+          {allStages.length > 0 && (
+            <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
+              <Panel title="Stages">
+                <ol className="flex flex-col gap-2">
+                  {allStages.map((s) => {
+                    const isCurrent = instance.status === 'in_progress' && s.stage_order === instance.current_stage_order;
+                    const isDone = s.stage_order < (instance.current_stage_order ?? 1);
+                    return (
+                      <li key={s.id} className="flex min-w-0 items-center gap-2">
+                        <span
+                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${
+                            isCurrent ? 'bg-accent' : isDone ? 'bg-status-approved' : 'bg-rule'
+                          }`}
+                          aria-hidden
+                        />
+                        <span className={`min-w-0 break-words ${isCurrent ? 'font-medium text-ink' : 'text-muted'}`}>
+                          {s.stage_order}. {s.name}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              </Panel>
+            </div>
+          )}
+
+          <div {...panel('files', true)} className={`min-w-0 ${show('files')}`}>
+            <Panel
+              title={`Supporting Attachments ${attachments && attachments.length > 0 ? `(${attachments.length})` : ''}`}
+              padded={false}
+              actions={
+                instance.status === 'in_progress' && detail.canAddFiles ? (
+                  <label className={`${buttonClass('secondary')} cursor-pointer`}>
+                    + Add File
+                    <input
+                      type="file"
+                      onChange={handleAttachmentUpload}
+                      disabled={uploadAttachmentMutation.isPending}
+                      className="hidden"
+                    />
+                  </label>
+                ) : undefined
+              }
+            >
+              {uploadAttachmentMutation.isPending && (
+                <p className="px-4 pt-3 text-xs text-muted animate-pulse">Uploading attachment...</p>
+              )}
+              <ul className="divide-y divide-rule">
+                {attachments?.map((att) => {
+                  const canDelete =
+                    instance.status === 'in_progress' &&
+                    (att.uploaded_by === decoded?.userId || decoded?.isAdmin);
+
+                  return (
+                    <li key={att.id} className="flex min-w-0 flex-col gap-1.5 p-3">
+                      <div className="flex items-start justify-between gap-2">
+                        <span className="min-w-0 break-words font-medium">{att.file_name}</span>
+                        <span className="shrink-0 rounded-control bg-canvas px-1.5 py-0.5 font-mono text-xs text-muted">
+                          {formatBytes(att.file_size_bytes)}
+                        </span>
+                      </div>
+                      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
+                        <span className="min-w-0 break-words">
+                          {att.uploader_name || att.uploader_email || 'User'} • {new Date(att.created_at).toLocaleDateString()}
+                        </span>
+                        <div className="flex items-center gap-2">
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            onClick={() => downloadAttachment(instance.id, att.id, att.file_name)}
+                          >
+                            Download
+                          </Button>
+                          {canDelete && (
+                            <Button
+                              type="button"
+                              variant="danger-ghost"
+                              onClick={() => setAttachmentToDelete(att)}
+                              disabled={deleteAttachmentMutation.isPending}
+                            >
+                              Delete
+                            </Button>
+                          )}
+                        </div>
+                      </div>
+                    </li>
+                  );
+                })}
+                {(!attachments || attachments.length === 0) && (
+                  <li className="px-4 py-3 text-muted">No supporting attachments uploaded yet.</li>
+                )}
+              </ul>
+            </Panel>
+          </div>
+
+          <div {...panel('activity', true)} className={`flex min-w-0 flex-col gap-5 ${tab === 'activity' ? '' : 'hidden lg:flex'}`}>
+            {instanceCommentsError instanceof ApiError && instanceCommentsError.status !== 403 && (
+              <InlineError>Could not load comments.</InlineError>
+            )}
+            {instanceComments && (
+              <Panel title="Comments" padded={false}>
+                <ul className="divide-y divide-rule">
+                  {instanceComments.map((c) => (
+                    <li key={c.id} className="min-w-0 px-4 py-3">
+                      <span className="font-medium">{c.author_name}</span>
+                      {' — '}
+                      <span className="text-muted">{new Date(c.created_at).toLocaleString()}</span>
+                      <p className="mt-1 whitespace-pre-wrap break-words text-body">{c.body}</p>
+                    </li>
+                  ))}
+                  {instanceComments.length === 0 && <li className="px-4 py-3 text-muted">No comments yet.</li>}
+                </ul>
+                <div className="flex gap-2 border-t border-rule p-3">
+                  <Input
+                    type="text"
+                    value={commentBody}
+                    onChange={(e) => setCommentBody(e.target.value)}
+                    placeholder="Add a comment"
+                    className="min-w-0 flex-1"
+                    aria-label="Add a comment"
+                  />
+                  <Button
+                    type="button"
+                    onClick={() => addCommentMutation.mutate(commentBody)}
+                    disabled={addCommentMutation.isPending || commentBody.trim().length === 0}
+                  >
+                    Post
+                  </Button>
+                </div>
+              </Panel>
+            )}
+
+            <Panel title="Audit Log">
+              <AuditTimeline
+                entries={history?.auditLog ?? []}
+                emptyText="No actions recorded yet."
+                render={(action) => ({
+                  action: action.action_type,
+                  at: [
+                    action.actor_name &&
+                      `${action.actor_name}${action.on_behalf_of_name ? ` on behalf of ${action.on_behalf_of_name}` : ''}`,
+                    new Date(action.created_at).toLocaleString(),
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
+                  note: action.comment ? `"${action.comment}"` : null,
+                })}
+              />
+            </Panel>
+          </div>
+        </div>
+      </div>
+
+      <ConfirmSheet
+        open={confirmReject}
+        title="Reject document"
+        message="Reject this document? This cannot be undone."
+        confirmLabel="Reject document"
+        destructive
+        loading={rejectMutation.isPending}
+        onCancel={() => setConfirmReject(false)}
+        onConfirm={() => {
+          setConfirmReject(false);
+          rejectMutation.mutate();
+        }}
+      />
+
+      <ConfirmSheet
+        open={attachmentToDelete !== null}
+        title="Delete file"
+        message={`Delete "${attachmentToDelete?.file_name ?? ''}"? This cannot be undone.`}
+        confirmLabel="Delete file"
+        destructive
+        loading={deleteAttachmentMutation.isPending}
+        onCancel={() => setAttachmentToDelete(null)}
+        onConfirm={() => {
+          if (attachmentToDelete) {
+            deleteAttachmentMutation.mutate(attachmentToDelete.id);
+          }
+          setAttachmentToDelete(null);
+        }}
+      />
+
+      <Sheet
+        open={isCancelModalOpen}
+        title="Cancel Workflow Instance"
+        onClose={() => setIsCancelModalOpen(false)}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setIsCancelModalOpen(false)}
+              disabled={cancelMutation.isPending}
+            >
+              Keep Active
+            </Button>
+            <Button
+              type="button"
+              variant="danger"
+              onClick={() => cancelMutation.mutate()}
+              disabled={cancelMutation.isPending}
+            >
+              {cancelMutation.isPending ? 'Cancelling...' : 'Confirm Cancellation'}
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-4 break-words text-muted">
+          Are you sure you want to cancel {ticketLabel}? This workflow will be terminated immediately.
+        </p>
+        <Field label="Cancellation Reason (Optional)">
+          <Textarea
+            rows={3}
+            value={cancelReason}
+            onChange={(e) => setCancelReason(e.target.value)}
+            placeholder="e.g., Request abandoned or submitted by mistake"
+          />
+        </Field>
+      </Sheet>
+
+      <Sheet
+        open={isSendBackModalOpen}
+        title="Send Back Document"
+        onClose={() => setIsSendBackModalOpen(false)}
+        footer={
+          <>
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() => setIsSendBackModalOpen(false)}
+              disabled={sendBackMutation.isPending}
+            >
+              Cancel
+            </Button>
+            <Button type="button" onClick={() => sendBackMutation.mutate()} disabled={sendBackMutation.isPending}>
+              {sendBackMutation.isPending ? 'Sending Back...' : 'Confirm Send Back'}
+            </Button>
+          </>
+        }
+      >
+        <p className="mb-4 text-muted">Select which previous stage you want to return this document to.</p>
+        {previousStages.length > 0 ? (
+          <Field label="Target Stage">
+            <Select
+              value={targetStageOrder ?? instance.current_stage_order - 1}
+              onChange={(e) => setTargetStageOrder(Number(e.target.value))}
+            >
+              {previousStages.map((s) => (
+                <option key={s.id} value={s.stage_order}>
+                  Stage {s.stage_order}: {s.name}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        ) : (
+          <div className="mb-4">
+            <p className="mb-1 font-medium text-ink">Target Stage</p>
+            <p className="text-muted">Stage {instance.current_stage_order - 1} (Previous Stage)</p>
+          </div>
+        )}
+        <Field label="Feedback / Reason for Return (Optional)">
+          <Textarea
+            rows={3}
+            value={sendBackComment}
+            onChange={(e) => setSendBackComment(e.target.value)}
+            placeholder="Explain what needs to be changed or corrected..."
+          />
+        </Field>
+      </Sheet>
 
       <DocumentDiffViewer
         instanceId={id!}

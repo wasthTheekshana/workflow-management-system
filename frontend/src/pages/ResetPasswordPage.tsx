@@ -2,6 +2,8 @@ import { FormEvent, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { resetPassword } from '../api/auth';
 import { ApiError } from '../api/client';
+import { AuthLayout } from '../components/AuthLayout';
+import { Button, Field, Input, InlineError } from '../components/ui';
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -32,54 +34,33 @@ export function ResetPasswordPage() {
 
   if (!token) {
     return (
-      <div className="flex min-h-screen items-center justify-center bg-gray-50">
-        <div className="w-full max-w-sm rounded-lg bg-white p-8 shadow">
-          <p className="rounded bg-red-50 p-2 text-sm text-red-700">
-            This reset link is missing its token. Request a new one.
-          </p>
-          <Link to="/forgot-password" className="mt-4 block text-center text-sm text-blue-700 hover:underline">
+      <AuthLayout
+        title="Choose a new password"
+        footer={
+          <Link to="/forgot-password" className="text-accent hover:underline">
             Request a new link
           </Link>
-        </div>
-      </div>
+        }
+      >
+        <InlineError>This reset link is missing its token. Request a new one.</InlineError>
+      </AuthLayout>
     );
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-lg bg-white p-8 shadow">
-        <h1 className="mb-6 text-xl font-bold text-gray-900">Reset password</h1>
-        {error && <p className="mb-4 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-        <label className="mb-3 block text-sm">
-          New password
-          <input
-            type="password"
-            required
-            minLength={8}
-            value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <label className="mb-6 block text-sm">
-          Confirm new password
-          <input
-            type="password"
-            required
-            minLength={8}
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full rounded bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-        >
+    <AuthLayout title="Choose a new password">
+      <form onSubmit={handleSubmit}>
+        {error && <div className="mb-4"><InlineError>{error}</InlineError></div>}
+        <Field label="New password">
+          <Input type="password" required minLength={8} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
+        </Field>
+        <Field label="Confirm new password">
+          <Input type="password" required minLength={8} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
+        </Field>
+        <Button type="submit" loading={isSubmitting} className="w-full">
           {isSubmitting ? 'Resetting...' : 'Reset password'}
-        </button>
+        </Button>
       </form>
-    </div>
+    </AuthLayout>
   );
 }

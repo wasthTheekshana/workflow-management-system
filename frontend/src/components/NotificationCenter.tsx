@@ -89,10 +89,10 @@ export function NotificationCenter() {
   return (
     <div className="relative" ref={dropdownRef}>
       {/* Bell Button */}
-      <button
+      <button type="button"
         onClick={() => setIsOpen((prev) => !prev)}
         aria-label="Notifications"
-        className="relative rounded-full p-2 text-gray-600 hover:bg-gray-100 hover:text-gray-900 focus:outline-none focus:ring-2 focus:ring-blue-500 transition-colors"
+        className="relative flex h-11 w-11 items-center justify-center rounded-full text-body hover:bg-canvas sm:h-9 sm:w-9"
       >
         <svg
           className="h-5 w-5"
@@ -110,7 +110,7 @@ export function NotificationCenter() {
         </svg>
 
         {unreadCount > 0 && (
-          <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-red-600 px-1 text-[10px] font-bold text-white shadow-sm ring-2 ring-white animate-pulse">
+          <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-[1rem] items-center justify-center rounded-full bg-status-overdue px-1 text-[10px] font-bold text-white shadow-sm ring-2 ring-surface animate-pulse">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -118,13 +118,13 @@ export function NotificationCenter() {
 
       {/* Dropdown Panel */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-80 sm:w-96 rounded-xl border border-gray-200 bg-white shadow-xl ring-1 ring-black/5 z-50 overflow-hidden">
+        <div className="fixed inset-x-2 top-14 z-30 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-96 max-h-[70vh] overflow-y-auto rounded-panel border border-rule bg-surface">
           {/* Panel Header */}
-          <div className="flex items-center justify-between border-b border-gray-100 px-4 py-3 bg-gray-50/70">
+          <div className="flex items-center justify-between border-b border-rule bg-canvas px-4 py-3">
             <div className="flex items-center gap-2">
-              <span className="font-semibold text-sm text-gray-900">Notifications</span>
+              <span className="text-sm font-semibold text-ink">Notifications</span>
               {unreadCount > 0 && (
-                <span className="rounded-full bg-blue-100 px-2 py-0.5 text-xs font-semibold text-blue-800">
+                <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">
                   {unreadCount} new
                 </span>
               )}
@@ -132,10 +132,10 @@ export function NotificationCenter() {
 
             <div className="flex items-center gap-2">
               {unreadCount > 0 && (
-                <button
+                <button type="button"
                   onClick={() => markAllReadMutation.mutate()}
                   disabled={markAllReadMutation.isPending}
-                  className="text-xs font-medium text-blue-600 hover:text-blue-800 hover:underline"
+                  className="text-xs font-medium text-accent hover:text-accent-hover hover:underline"
                 >
                   Mark all read
                 </button>
@@ -144,19 +144,19 @@ export function NotificationCenter() {
           </div>
 
           {/* Filter Pills */}
-          <div className="flex border-b border-gray-100 px-4 py-1.5 gap-2 bg-white text-xs">
-            <button
+          <div className="flex gap-2 border-b border-rule bg-surface px-4 py-1.5 text-xs">
+            <button type="button"
               onClick={() => setFilterUnread(false)}
               className={`rounded px-2.5 py-1 font-medium transition-colors ${
-                !filterUnread ? 'bg-gray-200 text-gray-800 font-semibold' : 'text-gray-500 hover:bg-gray-100'
+                !filterUnread ? 'bg-canvas font-semibold text-ink' : 'text-muted hover:bg-canvas'
               }`}
             >
               All
             </button>
-            <button
+            <button type="button"
               onClick={() => setFilterUnread(true)}
               className={`rounded px-2.5 py-1 font-medium transition-colors ${
-                filterUnread ? 'bg-blue-600 text-white font-semibold' : 'text-gray-500 hover:bg-gray-100'
+                filterUnread ? 'bg-accent font-semibold text-white' : 'text-muted hover:bg-canvas'
               }`}
             >
               Unread {unreadCount > 0 && `(${unreadCount})`}
@@ -164,14 +164,14 @@ export function NotificationCenter() {
           </div>
 
           {/* Notifications List */}
-          <div className="max-h-96 overflow-y-auto divide-y divide-gray-100">
+          <div className="max-h-96 overflow-y-auto divide-y divide-rule">
             {isLoading ? (
-              <div className="p-6 text-center text-xs text-gray-400">Loading notifications...</div>
+              <div className="p-6 text-center text-xs text-muted">Loading notifications...</div>
             ) : notifications.length === 0 ? (
-              <div className="p-8 text-center text-xs text-gray-500 space-y-1">
+              <div className="space-y-1 p-8 text-center text-xs text-muted">
                 <div className="text-xl">🔔</div>
-                <div className="font-medium text-gray-700">No notifications</div>
-                <div className="text-gray-400">You're all caught up!</div>
+                <div className="font-medium text-body">No notifications</div>
+                <div className="text-muted">You're all caught up!</div>
               </div>
             ) : (
               notifications.map((notif) => (
@@ -179,37 +179,37 @@ export function NotificationCenter() {
                   key={notif.id}
                   onClick={() => handleNotificationClick(notif)}
                   className={`group relative flex items-start gap-3 p-3.5 text-left transition-colors cursor-pointer ${
-                    notif.is_read ? 'bg-white hover:bg-gray-50' : 'bg-blue-50/40 hover:bg-blue-50/70'
+                    notif.is_read ? 'bg-surface hover:bg-canvas' : 'bg-accent-soft/60 hover:bg-accent-soft'
                   }`}
                 >
                   {/* Unread indicator dot */}
                   <div className="pt-1 flex-shrink-0">
                     {!notif.is_read ? (
-                      <span className="block h-2 w-2 rounded-full bg-blue-600 ring-2 ring-blue-200"></span>
+                      <span className="block h-2 w-2 rounded-full bg-accent ring-2 ring-accent-soft"></span>
                     ) : (
-                      <span className="block h-2 w-2 rounded-full bg-gray-200"></span>
+                      <span className="block h-2 w-2 rounded-full bg-rule"></span>
                     )}
                   </div>
 
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center justify-between gap-1">
-                      <div className="text-xs font-semibold text-gray-900 truncate">
+                      <div className="truncate text-xs font-semibold text-ink">
                         {notif.subject}
                       </div>
-                      <span className="text-[10px] text-gray-400 whitespace-nowrap">
+                      <span className="whitespace-nowrap text-[10px] text-muted">
                         {formatTimeAgo(notif.created_at)}
                       </span>
                     </div>
 
-                    <p className="mt-0.5 text-xs text-gray-600 line-clamp-2">{notif.body}</p>
+                    <p className="mt-0.5 line-clamp-2 text-xs text-body">{notif.body}</p>
 
                     {notif.ticket_number && (
                       <div className="mt-1 flex items-center gap-1.5">
-                        <span className="inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 text-[10px] font-medium text-gray-700">
+                        <span className="inline-flex items-center rounded bg-canvas px-1.5 py-0.5 text-[10px] font-medium text-body">
                           WF-{String(notif.ticket_number).padStart(6, '0')}
                         </span>
                         {notif.document_type_name && (
-                          <span className="text-[10px] text-gray-500 truncate">
+                          <span className="truncate text-[10px] text-muted">
                             {notif.document_type_name}
                           </span>
                         )}
@@ -219,13 +219,13 @@ export function NotificationCenter() {
 
                   {/* Mark as read button */}
                   {!notif.is_read && (
-                    <button
+                    <button type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         markReadMutation.mutate(notif.id);
                       }}
                       title="Mark as read"
-                      className="opacity-0 group-hover:opacity-100 text-gray-400 hover:text-blue-600 p-1 rounded transition-opacity"
+                      className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-muted hover:text-accent rounded transition-opacity"
                     >
                       <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                         <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M5 13l4 4L19 7" />

@@ -1,7 +1,9 @@
+import { useEffect, useId, useRef, useState } from 'react';
 import { VisibleUser } from '../api/users';
 import { VisibleGroup } from '../api/groups';
 import { useWorkingHours } from '../api/workingHours';
 import { describeInWorkingDays } from '../utils/workingHours';
+import { Button, Field, Input, Select } from './ui';
 
 export interface StageRow {
   name: string;
@@ -35,112 +37,214 @@ export function StageBuilder({
   onRemoveRow,
 }: StageBuilderProps) {
   const { data: workingHours } = useWorkingHours();
+  // Index of the stage whose controls are expanded on phones (no stable ids exist, so index-keyed).
+  const [openIndex, setOpenIndex] = useState<number | null>(null);
+  const uid = useId();
+
+  // Invalid events fire once per invalid control in tree order; collect the lowest stage index of the burst,
+  // then open that stage and surface the native message on its first invalid control.
+  const pendingInvalid = useRef<number | null>(null);
+  const revealInvalid = useRef<number | null>(null);
+  const [revealTick, setRevealTick] = useState(0);
+  const revealing = useRef(false);
+  const invalidTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (invalidTimer.current !== null) clearTimeout(invalidTimer.current);
+    },
+    [],
+  );
+
+  function handleInvalid(index: number) {
+    // reportValidity() below re-fires invalid events on the control; ignore those.
+    if (revealing.current) return;
+    if (pendingInvalid.current !== null) {
+      pendingInvalid.current = Math.min(pendingInvalid.current, index);
+      return;
+    }
+    pendingInvalid.current = index;
+    invalidTimer.current = setTimeout(() => {
+      invalidTimer.current = null;
+      const lowest = pendingInvalid.current;
+      pendingInvalid.current = null;
+      if (lowest === null) return;
+      revealInvalid.current = lowest;
+      setOpenIndex(lowest);
+      setRevealTick((t) => t + 1);
+    }, 0);
+  }
+
+  useEffect(() => {
+    const index = revealInvalid.current;
+    if (index === null) return;
+    revealInvalid.current = null;
+    const control = document.getElementById(`${uid}-stage-${index}-controls`)?.querySelector<HTMLElement>(':invalid');
+    if (control) {
+      revealing.current = true;
+      try {
+        control.focus();
+        (control as HTMLInputElement).reportValidity?.();
+      } finally {
+        revealing.current = false;
+      }
+    }
+  }, [revealTick]);
+
+  function handleAdd() {
+    // Open the new stage so it is ready to fill in on phones.
+    setOpenIndex(stageRows.length);
+    onAddRow();
+  }
+
+  function handleRemove(index: number) {
+    setOpenIndex((current) => {
+      if (current === null || current === index) return null;
+      return current > index ? current - 1 : current;
+    });
+    onRemoveRow(index);
+  }
+
+  function assigneeSummary(row: StageRow): string {
+    if (!row.assigneeId) return 'No approver selected';
+    if (row.assigneeType === 'user') {
+      const u = visibleUsers?.find((x) => x.id === row.assigneeId);
+      return u ? u.full_name || u.email : 'Selected person';
+    }
+    const g = visibleGroups?.find((x) => x.id === row.assigneeId);
+    return g ? g.name : 'Selected group';
+  }
+
   return (
-    <div className="space-y-3 rounded border border-gray-200 bg-gray-50 p-3">
-      <p className="text-sm font-medium text-gray-700">Build the approval steps</p>
-      {stageRows.map((row, index) => (
-        <div key={index} className="space-y-2 rounded border border-gray-200 bg-white p-2">
-          <label className="block text-xs">
-            Stage {index + 1} name
-            <input
-              type="text"
-              required
-              value={row.name}
-              onChange={(e) => onUpdateRow(index, { name: e.target.value })}
-              className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm"
-            />
-          </label>
-          <div className="flex gap-3 text-xs">
-            <label className="flex items-center gap-1">
-              <input
-                type="radio"
-                name={`stage-${index}-assignee-type`}
-                checked={row.assigneeType === 'user'}
-                onChange={() => onUpdateRow(index, { assigneeType: 'user', assigneeId: '', assigneeGroupLevel: null })}
-              />
-              Person
-            </label>
-            <label className="flex items-center gap-1">
-              <input
-                type="radio"
-                name={`stage-${index}-assignee-type`}
-                checked={row.assigneeType === 'group'}
-                onChange={() => onUpdateRow(index, { assigneeType: 'group', assigneeId: '', assigneeGroupLevel: null })}
-              />
-              Group
-            </label>
-          </div>
-          <select
-            required
-            value={row.assigneeId}
-            onChange={(e) => onUpdateRow(index, { assigneeId: e.target.value })}
-            className="w-full rounded border border-gray-300 px-2 py-1 text-sm"
+    <div className="space-y-3">
+      <p className="font-medium text-ink">Build the approval steps</p>
+      {stageRows.map((row, index) => {
+        const open = openIndex === index;
+        const missing = !row.assigneeId;
+        return (
+          <div
+            key={index}
+            className="rounded-panel border border-rule bg-surface p-4"
+            // A required control hidden inside a collapsed stage would block submit silently on phones; open the stage instead.
+            onInvalidCapture={() => handleInvalid(index)}
           >
-            <option value="">{row.assigneeType === 'user' ? 'Select a person' : 'Select a group'}</option>
-            {row.assigneeType === 'user'
-              ? visibleUsers?.map((u) => (
-                  <option key={u.id} value={u.id}>
-                    {u.full_name || u.email}
-                  </option>
-                ))
-              : visibleGroups?.map((g) => (
-                  <option key={g.id} value={g.id}>
-                    {g.name}
-                  </option>
-                ))}
-          </select>
-          {row.assigneeType === 'group' && (
-            <select
-              value={row.assigneeGroupLevel ?? ''}
-              onChange={(e) =>
-                onUpdateRow(index, {
-                  assigneeGroupLevel: e.target.value ? Number(e.target.value) : null,
-                })
-              }
-              className="w-full rounded border border-gray-300 px-2 py-1 text-sm"
-            >
-              <option value="">Any Level</option>
-              <option value={1}>Level 1 (Junior / Staff)</option>
-              <option value={2}>Level 2 (Senior / Reviewer)</option>
-              <option value={3}>Level 3 (Lead / Manager)</option>
-              <option value={4}>Level 4 (Director / Head)</option>
-              <option value={5}>Level 5 (Executive)</option>
-            </select>
-          )}
-          <label className="block text-xs">
-            SLA Target in Hours (optional)
-            <input
-              type="number"
-              min={1}
-              value={row.slaHours ?? ''}
-              onChange={(e) =>
-                onUpdateRow(index, {
-                  slaHours: e.target.value ? Number(e.target.value) : null,
-                })
-              }
-              placeholder="e.g. 24"
-              className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm"
-            />
-            {workingHours?.enabled && row.slaHours && (
-              <span className="text-gray-500">
-                Only working hours count, so this is {describeInWorkingDays(row.slaHours, workingHours.days)}.
-              </span>
-            )}
-          </label>
-          {stageRows.length > 1 && (
-            <button
-              type="button"
-              onClick={() => onRemoveRow(index)}
-              className="text-xs text-red-700 hover:underline"
-            >
-              Remove stage
-            </button>
-          )}
-        </div>
-      ))}
-      <button type="button" onClick={onAddRow} className="text-sm text-blue-700 hover:underline">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="min-w-0">
+                <p className="break-words font-medium text-ink">{row.name.trim() || `Stage ${index + 1}`}</p>
+                <p className={`break-words text-sm sm:hidden ${missing ? 'text-status-overdue' : 'text-muted'}`}>
+                  {assigneeSummary(row)}
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  type="button"
+                  variant="secondary"
+                  className="sm:hidden"
+                  aria-expanded={open}
+                  aria-controls={`${uid}-stage-${index}-controls`}
+                  onClick={() => setOpenIndex(open ? null : index)}
+                >
+                  {open ? 'Done' : 'Edit'}
+                </Button>
+                {stageRows.length > 1 && (
+                  <Button type="button" variant="danger-ghost" onClick={() => handleRemove(index)}>
+                    Remove stage
+                  </Button>
+                )}
+              </div>
+            </div>
+
+            <div id={`${uid}-stage-${index}-controls`} className={`mt-3 ${open ? 'block' : 'hidden sm:block'}`}>
+              <Field label={`Stage ${index + 1} name`}>
+                <Input
+                  type="text"
+                  required
+                  value={row.name}
+                  onChange={(e) => onUpdateRow(index, { name: e.target.value })}
+                />
+              </Field>
+              <div className="mb-4 flex gap-4">
+                <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
+                  <input
+                    type="radio"
+                    name={`${uid}-stage-${index}-assignee-type`}
+                    checked={row.assigneeType === 'user'}
+                    onChange={() => onUpdateRow(index, { assigneeType: 'user', assigneeId: '', assigneeGroupLevel: null })}
+                  />
+                  Person
+                </label>
+                <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
+                  <input
+                    type="radio"
+                    name={`${uid}-stage-${index}-assignee-type`}
+                    checked={row.assigneeType === 'group'}
+                    onChange={() => onUpdateRow(index, { assigneeType: 'group', assigneeId: '', assigneeGroupLevel: null })}
+                  />
+                  Group
+                </label>
+              </div>
+              <Field label={row.assigneeType === 'user' ? 'Person' : 'Group'}>
+                <Select required value={row.assigneeId} onChange={(e) => onUpdateRow(index, { assigneeId: e.target.value })}>
+                  <option value="">{row.assigneeType === 'user' ? 'Select a person' : 'Select a group'}</option>
+                  {row.assigneeType === 'user'
+                    ? visibleUsers?.map((u) => (
+                        <option key={u.id} value={u.id}>
+                          {u.full_name || u.email}
+                        </option>
+                      ))
+                    : visibleGroups?.map((g) => (
+                        <option key={g.id} value={g.id}>
+                          {g.name}
+                        </option>
+                      ))}
+                </Select>
+              </Field>
+              {row.assigneeType === 'group' && (
+                <Field label="Group level">
+                  <Select
+                    value={row.assigneeGroupLevel ?? ''}
+                    onChange={(e) =>
+                      onUpdateRow(index, {
+                        assigneeGroupLevel: e.target.value ? Number(e.target.value) : null,
+                      })
+                    }
+                  >
+                    <option value="">Any Level</option>
+                    <option value={1}>Level 1 (Junior / Staff)</option>
+                    <option value={2}>Level 2 (Senior / Reviewer)</option>
+                    <option value={3}>Level 3 (Lead / Manager)</option>
+                    <option value={4}>Level 4 (Director / Head)</option>
+                    <option value={5}>Level 5 (Executive)</option>
+                  </Select>
+                </Field>
+              )}
+              <Field
+                label="SLA Target in Hours (optional)"
+                hint={
+                  workingHours?.enabled && row.slaHours
+                    ? `Only working hours count, so this is ${describeInWorkingDays(row.slaHours, workingHours.days)}.`
+                    : undefined
+                }
+              >
+                <Input
+                  type="number"
+                  min={1}
+                  value={row.slaHours ?? ''}
+                  onChange={(e) =>
+                    onUpdateRow(index, {
+                      slaHours: e.target.value ? Number(e.target.value) : null,
+                    })
+                  }
+                  placeholder="e.g. 24"
+                />
+              </Field>
+            </div>
+          </div>
+        );
+      })}
+      <Button type="button" variant="secondary" onClick={handleAdd}>
         + Add stage
-      </button>
+      </Button>
     </div>
   );
 }

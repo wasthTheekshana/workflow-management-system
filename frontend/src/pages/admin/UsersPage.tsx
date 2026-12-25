@@ -3,17 +3,20 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { AdminUser, createUser, listUsers, setUserActive } from '../../api/users';
 import { ApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
+import { Badge, Button, Column, ConfirmSheet, DataTable, EmptyState, Field, InlineError, Input, PageHeader, Sheet, Spinner } from '../../components/ui';
 
 export function UsersPage() {
   const queryClient = useQueryClient();
   const { decoded } = useAuth();
-  const { data: users, isLoading } = useQuery({ queryKey: ['adminUsers'], queryFn: listUsers });
+  const { data: users, isLoading, error: loadError } = useQuery({ queryKey: ['adminUsers'], queryFn: listUsers });
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
   const [isAdmin, setIsAdmin] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
   const [listMessage, setListMessage] = useState<{ kind: 'error' | 'warning'; text: string } | null>(null);
+  const [userToDeactivate, setUserToDeactivate] = useState<AdminUser | null>(null);
 
   const createMutation = useMutation({
     mutationFn: () => createUser({ email, password, fullName: fullName || undefined, isAdmin }),
@@ -22,6 +25,7 @@ export function UsersPage() {
       setFullName('');
       setPassword('');
       setIsAdmin(false);
+      setSheetOpen(false);
       queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create user'),
@@ -44,8 +48,7 @@ export function UsersPage() {
   });
 
   function handleSetActive(user: AdminUser, isActive: boolean) {
-    const name = user.full_name || user.email;
-    if (!isActive && !window.confirm(`Deactivate ${name}? They will be signed out and unable to log in.`)) return;
+    setUserToDeactivate(null);
     setListMessage(null);
     activeMutation.mutate({ user, isActive });
   }
@@ -56,89 +59,115 @@ export function UsersPage() {
     createMutation.mutate();
   }
 
-  return (
-    <div className="max-w-2xl">
-      <h1 className="mb-4 text-xl font-bold">Users</h1>
+  function openCreate() {
+    setError(null);
+    setSheetOpen(true);
+  }
 
-      <form onSubmit={handleSubmit} className="mb-6 space-y-3 rounded border border-gray-200 bg-white p-4">
-        <label className="block text-sm">
-          Email
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <label className="block text-sm">
-          Full name
-          <input
-            type="text"
-            value={fullName}
-            onChange={(e) => setFullName(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <label className="block text-sm">
-          Password
-          <input
-            type="password"
-            required
-            minLength={8}
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <label className="flex items-center gap-2 text-sm">
-          <input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} />
-          Admin
-        </label>
-        {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-        <button
-          type="submit"
-          disabled={createMutation.isPending}
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          Create user
-        </button>
-      </form>
+  const columns: Column<AdminUser>[] = [
+    { key: 'name', header: 'Name', primary: true, cell: (u) => <span className={`break-words ${u.is_active ? '' : 'text-muted'}`}>{u.full_name || u.email}</span> },
+    { key: 'email', header: 'Email', cell: (u) => <span className="break-words text-muted">{u.email}</span> },
+    { key: 'role', header: 'Role', cell: (u) => (u.is_admin ? <Badge tone="progress">Admin</Badge> : <span className="text-muted">User</span>) },
+    {
+      key: 'status',
+      header: 'Status',
+      cell: (u) => (u.is_active ? <Badge tone="approved">Active</Badge> : <Badge tone="neutral">Deactivated</Badge>),
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cell: (u) =>
+        u.id === decoded?.userId ? (
+          <span className="text-muted">You</span>
+        ) : (
+          <Button
+            type="button"
+            variant={u.is_active ? 'danger-ghost' : 'secondary'}
+            disabled={activeMutation.isPending}
+            onClick={() => (u.is_active ? setUserToDeactivate(u) : handleSetActive(u, true))}
+          >
+            {u.is_active ? 'Deactivate' : 'Reactivate'}
+          </Button>
+        ),
+    },
+  ];
+
+  const addButton = (
+    <Button type="button" onClick={openCreate}>
+      Add user
+    </Button>
+  );
+
+  return (
+    <div className="min-w-0">
+      <PageHeader title="Users" description="People who can sign in and be assigned work." actions={addButton} />
 
       {listMessage && (
-        <p
-          role="status"
-          className={`mb-4 rounded p-2 text-sm ${
-            listMessage.kind === 'error' ? 'bg-red-50 text-red-700' : 'bg-amber-50 text-amber-800'
-          }`}
-        >
-          {listMessage.text}
-        </p>
+        <div className="mb-4">
+          {listMessage.kind === 'error' ? (
+            <InlineError>{listMessage.text}</InlineError>
+          ) : (
+            <p role="status" className="rounded-control bg-status-due-bg px-3 py-2 text-status-due">
+              {listMessage.text}
+            </p>
+          )}
+        </div>
       )}
 
-      {isLoading && <p className="text-sm text-gray-500">Loading...</p>}
-      <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-        {users?.map((user) => (
-          <li key={user.id} className="flex items-center justify-between px-4 py-3 text-sm">
-            <span className={user.is_active ? '' : 'text-gray-400'}>
-              {user.full_name || user.email} <span className="text-gray-500">({user.email})</span>
-            </span>
-            <span className="flex items-center gap-3">
-              {user.is_admin && <span className="text-xs font-medium text-blue-700">Admin</span>}
-              {!user.is_active && <span className="text-xs font-medium text-gray-500">Deactivated</span>}
-              {user.id !== decoded?.userId && (
-                <button
-                  onClick={() => handleSetActive(user, !user.is_active)}
-                  disabled={activeMutation.isPending}
-                  className={`text-sm hover:underline ${user.is_active ? 'text-red-700' : 'text-blue-700'}`}
-                >
-                  {user.is_active ? 'Deactivate' : 'Reactivate'}
-                </button>
-              )}
-            </span>
-          </li>
-        ))}
-      </ul>
+      {isLoading && <Spinner />}
+      {loadError && <InlineError>Users could not be loaded. Refresh to try again.</InlineError>}
+      {users && (
+        <DataTable
+          rows={users}
+          rowKey={(u) => String(u.id)}
+          columns={columns}
+          empty={<EmptyState title="No users yet" hint="Add the first user to get started." action={addButton} />}
+        />
+      )}
+
+      <ConfirmSheet
+        open={userToDeactivate !== null}
+        title="Deactivate user"
+        message={`Deactivate ${userToDeactivate?.full_name || userToDeactivate?.email}? They will be signed out and unable to log in.`}
+        confirmLabel="Deactivate"
+        destructive
+        onCancel={() => setUserToDeactivate(null)}
+        onConfirm={() => userToDeactivate && handleSetActive(userToDeactivate, false)}
+      />
+
+      <Sheet
+        open={sheetOpen}
+        title="Add user"
+        onClose={() => { setSheetOpen(false); setError(null); }}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => { setSheetOpen(false); setError(null); }}>
+              Cancel
+            </Button>
+            <Button type="submit" form="create-user-form" loading={createMutation.isPending}>
+              Create user
+            </Button>
+          </>
+        }
+      >
+        <form id="create-user-form" onSubmit={handleSubmit}>
+          <Field label="Email">
+            <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
+          </Field>
+          <Field label="Full name">
+            <Input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} />
+          </Field>
+          <Field label="Password">
+            <Input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
+          </Field>
+          <label className="mb-4 flex min-h-11 items-center gap-2 sm:min-h-0">
+            <input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} />
+            Admin
+          </label>
+          {error && <InlineError>{error}</InlineError>}
+        </form>
+      </Sheet>
     </div>
   );
 }

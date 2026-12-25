@@ -4,6 +4,7 @@ import { getWorkflowAnalytics } from '../../api/analytics';
 import { useWorkingHours } from '../../api/workingHours';
 import { formatLimit } from '../../utils/workingHours';
 import { listWorkflowTemplates } from '../../api/workflowTemplates';
+import { Badge, EmptyState, InlineError, PageHeader, Panel, Select, Spinner } from '../../components/ui';
 
 function formatHours(hours: number): string {
   if (hours < 1) {
@@ -52,278 +53,210 @@ export function AnalyticsPage() {
   }, [analytics?.stageMetrics]);
 
   if (isLoading) {
-    return <p className="text-sm text-gray-500">Loading operational analytics...</p>;
+    return <Spinner label="Loading analytics" />;
   }
 
   if (error || !analytics) {
-    return (
-      <div className="rounded border border-red-200 bg-red-50 p-4 text-sm text-red-700">
-        Failed to load operational analytics. Please try again.
-      </div>
-    );
+    return <InlineError>Analytics could not be loaded. Refresh to try again.</InlineError>;
   }
 
   const { kpis, templateMetrics } = analytics;
 
+  const kpiTile = 'rounded-panel border border-rule bg-surface p-3';
+  const pill = (active: boolean) =>
+    `min-h-11 rounded-full px-3 py-1 font-medium transition-colors sm:min-h-8 ${
+      active ? 'bg-accent text-white' : 'bg-canvas text-body hover:bg-accent-soft'
+    }`;
+  const stickyHead = 'sticky left-0 bg-canvas px-3 py-2.5 font-semibold';
+  const stickyCell = 'sticky left-0 min-w-40 break-words bg-surface px-3 py-3';
+
   return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-        <div>
-          <h1 className="text-2xl font-bold text-gray-900">Operational Bottleneck & Cycle Time Analytics</h1>
-          <p className="text-sm text-gray-500">
-            Identify process slowdowns, monitor SLA compliance, and evaluate stage turnaround velocity.
-          </p>
-        </div>
-
-        {/* Template Filter Dropdown */}
-        <div className="flex items-center gap-2">
-          <label className="text-xs font-semibold text-gray-600">Workflow:</label>
-          <select
-            value={selectedTemplateId}
-            onChange={(e) => setSelectedTemplateId(e.target.value)}
-            className="rounded border border-gray-300 bg-white px-3 py-1.5 text-xs text-gray-800 shadow-sm focus:border-blue-500 focus:outline-none"
-          >
-            <option value="">All Workflows</option>
-            {templates?.map((t) => (
-              <option key={t.id} value={t.id}>
-                {t.name}
-              </option>
-            ))}
-          </select>
-        </div>
-      </div>
-
-      {/* KPI Cards */}
-      <div className="grid grid-cols-2 gap-4 sm:grid-cols-5">
-        <div className="rounded-lg border border-gray-200 bg-white p-4 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wider text-gray-500">Avg Cycle Time</div>
-          <div className="mt-1 text-2xl font-bold text-gray-900">{formatHours(kpis.avgCycleTimeHours)}</div>
-          <div className="mt-1 text-[11px] text-gray-500">Median: {formatHours(kpis.medianCycleTimeHours)}</div>
-        </div>
-
-        <div className="rounded-lg border border-blue-100 bg-blue-50/50 p-4 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wider text-blue-600">In-Progress Tasks</div>
-          <div className="mt-1 text-2xl font-bold text-blue-800">{kpis.inProgressInstances}</div>
-          <div className="mt-1 text-[11px] text-blue-600">Active in workflows</div>
-        </div>
-
-        <div
-          className={`rounded-lg border p-4 shadow-sm ${
-            kpis.activeOverdueCount > 0 ? 'border-red-300 bg-red-50' : 'border-gray-200 bg-white'
-          }`}
-        >
-          <div
-            className={`text-xs font-semibold uppercase tracking-wider ${
-              kpis.activeOverdueCount > 0 ? 'text-red-700' : 'text-gray-500'
-            }`}
-          >
-            Active Overdue
+    <div className="min-w-0 space-y-6">
+      <PageHeader
+        title="Analytics"
+        description="Where documents are waiting, and how long stages take."
+        actions={
+          <div className="w-full sm:w-56">
+            <Select
+              aria-label="Workflow"
+              value={selectedTemplateId}
+              onChange={(e) => setSelectedTemplateId(e.target.value)}
+            >
+              <option value="">All workflows</option>
+              {templates?.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
           </div>
-          <div
-            className={`mt-1 text-2xl font-bold ${
-              kpis.activeOverdueCount > 0 ? 'text-red-700' : 'text-gray-900'
-            }`}
-          >
+        }
+      />
+
+      {/* KPI tiles */}
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
+        <div className={kpiTile}>
+          <div className="text-muted">Avg cycle time</div>
+          <div className="text-2xl font-semibold text-ink">{formatHours(kpis.avgCycleTimeHours)}</div>
+          <div className="text-sm text-muted">Median: {formatHours(kpis.medianCycleTimeHours)}</div>
+        </div>
+
+        <div className={kpiTile}>
+          <div className="text-muted">In-progress tasks</div>
+          <div className="text-2xl font-semibold text-ink">{kpis.inProgressInstances}</div>
+          <div className="text-sm text-muted">Active in workflows</div>
+        </div>
+
+        <div className={kpiTile}>
+          <div className="text-muted">Active overdue</div>
+          <div className={`text-2xl font-semibold ${kpis.activeOverdueCount > 0 ? 'text-status-overdue' : 'text-ink'}`}>
             {kpis.activeOverdueCount}
           </div>
-          <div className="mt-1 text-[11px] text-gray-500">Overdue rate: {kpis.overdueRate}%</div>
+          <div className="text-sm text-muted">Overdue rate: {kpis.overdueRate}%</div>
         </div>
 
-        <div className="rounded-lg border border-emerald-100 bg-emerald-50/50 p-4 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wider text-emerald-700">Completion Rate</div>
-          <div className="mt-1 text-2xl font-bold text-emerald-800">{kpis.completionRate}%</div>
-          <div className="mt-1 text-[11px] text-emerald-600">{kpis.completedInstances} of {kpis.totalInstances} completed</div>
+        <div className={kpiTile}>
+          <div className="text-muted">Completion rate</div>
+          <div className="text-2xl font-semibold text-ink">{kpis.completionRate}%</div>
+          <div className="text-sm text-muted">
+            {kpis.completedInstances} of {kpis.totalInstances} completed
+          </div>
         </div>
 
-        <div className="rounded-lg border border-purple-100 bg-purple-50/50 p-4 shadow-sm">
-          <div className="text-xs font-semibold uppercase tracking-wider text-purple-700">Bottleneck Stages</div>
-          <div className="mt-1 text-2xl font-bold text-purple-900">{bottleneckCount}</div>
-          <div className="mt-1 text-[11px] text-purple-600">{atRiskCount} additional at risk</div>
+        <div className={kpiTile}>
+          <div className="text-muted">Bottleneck stages</div>
+          <div className={`text-2xl font-semibold ${bottleneckCount > 0 ? 'text-status-overdue' : 'text-ink'}`}>
+            {bottleneckCount}
+          </div>
+          <div className="text-sm text-muted">{atRiskCount} additional at risk</div>
         </div>
       </div>
 
-      {/* Stage Performance & Bottlenecks Section */}
-      <div className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm space-y-4">
-        <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between border-b border-gray-100 pb-3">
-          <div>
-            <h2 className="text-base font-semibold text-gray-900">Stage Turnaround & Bottleneck Diagnosis</h2>
-            <p className="text-xs text-gray-500">
-              Stages with active backlog queues or overdue instances are prioritized.
-            </p>
-          </div>
-
-          {/* Health Filter Pills */}
-          <div className="flex items-center gap-1.5">
-            <button
-              onClick={() => setStatusFilter('all')}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                statusFilter === 'all'
-                  ? 'bg-blue-600 text-white'
-                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-              }`}
-            >
+      {/* Stage performance and bottlenecks */}
+      <Panel
+        padded={false}
+        title="Stage turnaround and bottleneck diagnosis"
+        actions={
+          <div className="flex flex-wrap items-center gap-1.5">
+            <button type="button" onClick={() => setStatusFilter('all')} aria-pressed={statusFilter === 'all'} className={pill(statusFilter === 'all')}>
               All ({analytics.stageMetrics.length})
             </button>
-            <button
-              onClick={() => setStatusFilter('bottleneck')}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                statusFilter === 'bottleneck'
-                  ? 'bg-red-600 text-white'
-                  : 'bg-red-50 text-red-700 hover:bg-red-100'
-              }`}
-            >
+            <button type="button" onClick={() => setStatusFilter('bottleneck')} aria-pressed={statusFilter === 'bottleneck'} className={pill(statusFilter === 'bottleneck')}>
               Bottlenecks ({bottleneckCount})
             </button>
-            <button
-              onClick={() => setStatusFilter('at_risk')}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                statusFilter === 'at_risk'
-                  ? 'bg-amber-600 text-white'
-                  : 'bg-amber-50 text-amber-800 hover:bg-amber-100'
-              }`}
-            >
-              At Risk ({atRiskCount})
+            <button type="button" onClick={() => setStatusFilter('at_risk')} aria-pressed={statusFilter === 'at_risk'} className={pill(statusFilter === 'at_risk')}>
+              At risk ({atRiskCount})
             </button>
-            <button
-              onClick={() => setStatusFilter('healthy')}
-              className={`rounded-full px-2.5 py-1 text-xs font-medium transition-colors ${
-                statusFilter === 'healthy'
-                  ? 'bg-green-600 text-white'
-                  : 'bg-green-50 text-green-800 hover:bg-green-100'
-              }`}
-            >
+            <button type="button" onClick={() => setStatusFilter('healthy')} aria-pressed={statusFilter === 'healthy'} className={pill(statusFilter === 'healthy')}>
               Healthy
             </button>
           </div>
-        </div>
-
-        {workingHours?.enabled && (
-          <p className="mb-2 text-xs text-gray-500">Times at a stage count working hours only.</p>
-        )}
+        }
+      >
+        <p className="border-b border-rule px-4 py-3 text-sm text-muted">
+          Stages with active backlog queues or overdue instances are prioritized.
+          {workingHours?.enabled && ' Times at a stage count working hours only.'}
+        </p>
         {filteredStages.length === 0 ? (
-          <p className="py-6 text-center text-sm text-gray-400">No stages match the selected filter.</p>
+          analytics.stageMetrics.length === 0 ? (
+            <EmptyState
+              title="No stage data yet"
+              hint="Stage turnaround and bottlenecks appear here once documents are in progress."
+            />
+          ) : (
+            <EmptyState title="No stages match the selected filter" />
+          )
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-left text-xs">
-              <thead className="border-b border-gray-200 bg-gray-50 text-gray-500">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-rule bg-canvas text-muted">
                 <tr>
-                  <th className="px-3 py-2.5 font-semibold">Workflow & Stage</th>
-                  <th className="px-3 py-2.5 font-semibold">Status</th>
-                  <th className="px-3 py-2.5 font-semibold text-center">Active Queue</th>
-                  <th className="px-3 py-2.5 font-semibold text-center">Overdue</th>
-                  <th className="px-3 py-2.5 font-semibold">Avg Current Wait</th>
-                  <th className="px-3 py-2.5 font-semibold">Avg Turnaround</th>
-                  <th className="px-3 py-2.5 font-semibold">SLA Target</th>
-                  <th className="px-3 py-2.5 font-semibold">SLA Compliance</th>
+                  <th scope="col" className={stickyHead}>Workflow &amp; stage</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Status</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">Active queue</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">Overdue</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Avg current wait</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Avg turnaround</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">SLA target</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">SLA compliance</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-gray-100">
+              <tbody className="divide-y divide-rule">
                 {filteredStages.map((stage) => {
                   const isBottleneck = stage.healthStatus === 'bottleneck';
                   const isAtRisk = stage.healthStatus === 'at_risk';
 
                   return (
-                    <tr
-                      key={stage.stageId}
-                      className={`hover:bg-gray-50/80 transition-colors ${
-                        isBottleneck ? 'bg-red-50/30' : isAtRisk ? 'bg-amber-50/20' : ''
-                      }`}
-                    >
-                      <td className="px-3 py-3">
-                        <div className="font-medium text-gray-900">
+                    <tr key={stage.stageId}>
+                      <td className={stickyCell}>
+                        <div className="font-medium text-ink">
                           {stage.stageOrder}. {stage.stageName}
                         </div>
-                        <div className="text-[11px] text-gray-500">{stage.workflowTemplateName}</div>
+                        <div className="text-muted">{stage.workflowTemplateName}</div>
                       </td>
 
                       <td className="px-3 py-3">
-                        {isBottleneck && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-red-100 px-2 py-0.5 font-semibold text-red-800">
-                            <span className="h-1.5 w-1.5 rounded-full bg-red-600"></span>
-                            Bottleneck
-                          </span>
-                        )}
-                        {isAtRisk && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-amber-100 px-2 py-0.5 font-semibold text-amber-800">
-                            <span className="h-1.5 w-1.5 rounded-full bg-amber-600"></span>
-                            At Risk
-                          </span>
-                        )}
-                        {stage.healthStatus === 'healthy' && (
-                          <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2 py-0.5 font-medium text-emerald-800">
-                            <span className="h-1.5 w-1.5 rounded-full bg-emerald-600"></span>
-                            Healthy
-                          </span>
-                        )}
+                        {isBottleneck && <Badge tone="overdue">Bottleneck</Badge>}
+                        {isAtRisk && <Badge tone="due">At risk</Badge>}
+                        {stage.healthStatus === 'healthy' && <Badge tone="approved">Healthy</Badge>}
                       </td>
 
                       <td className="px-3 py-3 text-center">
-                        <span
-                          className={`inline-block min-w-[1.75rem] rounded px-1.5 py-0.5 font-bold ${
-                            stage.activeQueueCount > 0
-                              ? 'bg-blue-100 text-blue-800'
-                              : 'text-gray-400'
-                          }`}
-                        >
+                        <span className={stage.activeQueueCount > 0 ? 'font-semibold text-ink' : 'text-muted'}>
                           {stage.activeQueueCount}
                         </span>
                       </td>
 
                       <td className="px-3 py-3 text-center">
                         {stage.activeOverdueCount > 0 ? (
-                          <span className="inline-block min-w-[1.75rem] rounded bg-red-600 px-1.5 py-0.5 font-bold text-white">
-                            {stage.activeOverdueCount}
-                          </span>
+                          <span className="font-semibold text-status-overdue">{stage.activeOverdueCount}</span>
                         ) : (
-                          <span className="text-gray-400">0</span>
+                          <span className="text-muted">0</span>
                         )}
                       </td>
 
-                      <td className="px-3 py-3 text-gray-700">
+                      <td className="px-3 py-3 text-body">
                         {stage.activeQueueCount > 0 ? formatStageTime(stage.avgActiveWaitHours) : '—'}
                       </td>
 
-                      <td className="px-3 py-3 text-gray-700">
+                      <td className="px-3 py-3 text-body">
                         {stage.completedTransitionsCount > 0 ? (
                           <span>
                             {formatStageTime(stage.avgTurnaroundHours)}{' '}
-                            <span className="text-[10px] text-gray-400">({stage.completedTransitionsCount} items)</span>
+                            <span className="text-muted">({stage.completedTransitionsCount} items)</span>
                           </span>
                         ) : (
                           '—'
                         )}
                       </td>
 
-                      <td className="px-3 py-3 text-gray-700">
+                      <td className="px-3 py-3 text-body">
                         {stage.slaHours ? (
-                          <span className="font-medium text-indigo-700">{formatLimit(stage.slaHours, workingHours)}</span>
+                          <span className="font-medium text-ink">{formatLimit(stage.slaHours, workingHours)}</span>
                         ) : (
-                          <span className="text-gray-400">Not set</span>
+                          <span className="text-muted">Not set</span>
                         )}
                       </td>
 
                       <td className="px-3 py-3">
                         {stage.slaComplianceRate !== null ? (
                           <div className="flex items-center gap-2">
-                            <div className="w-16 bg-gray-200 rounded-full h-1.5 overflow-hidden">
+                            <div className="h-1.5 w-16 overflow-hidden rounded-full bg-rule">
                               <div
                                 className={`h-1.5 rounded-full ${
                                   stage.slaComplianceRate >= 80
-                                    ? 'bg-emerald-500'
+                                    ? 'bg-status-approved'
                                     : stage.slaComplianceRate >= 50
-                                    ? 'bg-amber-500'
-                                    : 'bg-red-500'
+                                    ? 'bg-status-due'
+                                    : 'bg-status-overdue'
                                 }`}
                                 style={{ width: `${Math.min(100, stage.slaComplianceRate)}%` }}
                               ></div>
                             </div>
-                            <span className="text-[11px] font-medium text-gray-700">
-                              {stage.slaComplianceRate}%
-                            </span>
+                            <span className="font-medium text-body">{stage.slaComplianceRate}%</span>
                           </div>
                         ) : (
-                          <span className="text-gray-400">—</span>
+                          <span className="text-muted">—</span>
                         )}
                       </td>
                     </tr>
@@ -333,49 +266,50 @@ export function AnalyticsPage() {
             </table>
           </div>
         )}
-      </div>
+      </Panel>
 
-      {/* Template Breakdown Table */}
-      <div className="rounded-lg border border-gray-200 bg-white p-5 shadow-sm space-y-3">
-        <h2 className="text-base font-semibold text-gray-900">Workflow Template Summary</h2>
-        <div className="overflow-x-auto">
-          <table className="w-full text-left text-xs">
-            <thead className="border-b border-gray-200 bg-gray-50 text-gray-500">
-              <tr>
-                <th className="px-3 py-2.5 font-semibold">Workflow Name</th>
-                <th className="px-3 py-2.5 font-semibold text-center">Total Instances</th>
-                <th className="px-3 py-2.5 font-semibold text-center">In Progress</th>
-                <th className="px-3 py-2.5 font-semibold text-center">Completed</th>
-                <th className="px-3 py-2.5 font-semibold text-center">Overdue</th>
-                <th className="px-3 py-2.5 font-semibold">Avg Cycle Time</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-100">
-              {templateMetrics.map((tmpl) => (
-                <tr key={tmpl.id} className="hover:bg-gray-50">
-                  <td className="px-3 py-2.5 font-medium text-gray-900">{tmpl.name}</td>
-                  <td className="px-3 py-2.5 text-center font-medium text-gray-800">{tmpl.totalInstances}</td>
-                  <td className="px-3 py-2.5 text-center text-blue-700 font-medium">{tmpl.inProgressCount}</td>
-                  <td className="px-3 py-2.5 text-center text-emerald-700 font-medium">{tmpl.completedCount}</td>
-                  <td className="px-3 py-2.5 text-center">
-                    {tmpl.activeOverdueCount > 0 ? (
-                      <span className="rounded bg-red-100 px-1.5 py-0.5 text-red-800 font-semibold">
-                        {tmpl.activeOverdueCount}
-                      </span>
-                    ) : (
-                      '0'
-                    )}
-                  </td>
-                  <td className="px-3 py-2.5 text-gray-700 font-medium">
-                    {formatHours(tmpl.avgCycleTimeHours)}
-                  </td>
+      {/* Template breakdown */}
+      <Panel padded={false} title="Workflow template summary">
+        {templateMetrics.length === 0 ? (
+          <EmptyState
+            title="No workflow data yet"
+            hint="Per-workflow totals appear here once documents are in progress."
+          />
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-sm">
+              <thead className="border-b border-rule bg-canvas text-muted">
+                <tr>
+                  <th scope="col" className={stickyHead}>Workflow name</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">Total instances</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">In progress</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">Completed</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">Overdue</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">Avg cycle time</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+              </thead>
+              <tbody className="divide-y divide-rule">
+                {templateMetrics.map((tmpl) => (
+                  <tr key={tmpl.id}>
+                    <td className="sticky left-0 min-w-40 break-words bg-surface px-3 py-2.5 font-medium text-ink">{tmpl.name}</td>
+                    <td className="px-3 py-2.5 text-center font-medium text-ink">{tmpl.totalInstances}</td>
+                    <td className="px-3 py-2.5 text-center text-body">{tmpl.inProgressCount}</td>
+                    <td className="px-3 py-2.5 text-center text-body">{tmpl.completedCount}</td>
+                    <td className="px-3 py-2.5 text-center">
+                      {tmpl.activeOverdueCount > 0 ? (
+                        <span className="font-semibold text-status-overdue">{tmpl.activeOverdueCount}</span>
+                      ) : (
+                        '0'
+                      )}
+                    </td>
+                    <td className="px-3 py-2.5 font-medium text-body">{formatHours(tmpl.avgCycleTimeHours)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </Panel>
     </div>
   );
 }
-

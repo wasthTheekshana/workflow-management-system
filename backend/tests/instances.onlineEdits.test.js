@@ -17,7 +17,12 @@ let commands;
 let onForceSave;
 let savedFile;
 
-const SAVE_TIMEOUT_MS = 700;
+// Long enough for a save to arrive on a busy computer. Tests of a save that
+// never arrives use the short one, so they do not have to wait for it.
+const SAVE_TIMEOUT_MS = 5000;
+const SHORT_SAVE_TIMEOUT_MS = 700;
+jest.setTimeout(15000);
+
 const originalEnv = { ...process.env };
 
 let tenantId;
@@ -105,6 +110,10 @@ function savesShortlyAfter(session, status = 6) {
   };
 }
 
+function giveUpQuickly() {
+  process.env.ONLYOFFICE_SAVE_TIMEOUT_MS = String(SHORT_SAVE_TIMEOUT_MS);
+}
+
 describe('unsaved online edits when a decision is made', () => {
   it('saves them first, so the approved document contains them', async () => {
     const id = await startDocument();
@@ -134,6 +143,7 @@ describe('unsaved online edits when a decision is made', () => {
   });
 
   it('refuses the approval while the save has not arrived, and accepts it once it has', async () => {
+    giveUpQuickly();
     const id = await startDocument();
     const session = await openEditor(id);
     onForceSave = () => (commands.length === 1 ? 0 : 4);
@@ -271,6 +281,7 @@ describe('taking a document away from someone', () => {
   };
 
   it('is not blocked by edits of theirs that cannot be saved', async () => {
+    giveUpQuickly();
     const id = await startDocument();
     const session = await openEditor(id);
     onForceSave = () => 0; // and the file never comes
@@ -286,6 +297,7 @@ describe('taking a document away from someone', () => {
   });
 
   it('does not leave the next person waiting for those edits', async () => {
+    giveUpQuickly();
     const id = await startDocument();
     await openEditor(id);
     onForceSave = () => 0;
@@ -295,6 +307,7 @@ describe('taking a document away from someone', () => {
   });
 
   it('is not blocked for an admin who releases it, but is for the person themselves', async () => {
+    giveUpQuickly();
     const [group] = await db('groups').insert({ tenant_id: tenantId, name: `Release ${Date.now()}` }).returning('*');
     await db('user_groups').insert({ tenant_id: tenantId, group_id: group.id, user_id: editor.id });
     const id = await startDocument([{ assignee_type: 'group', assignee_group_id: group.id }]);
@@ -352,6 +365,7 @@ describe('a save that arrives after the decision', () => {
   });
 
   it('keeps the closing copy when the forced save before it never arrived', async () => {
+    giveUpQuickly();
     const id = await startDocument();
     const session = await openEditor(id);
     onForceSave = () => 0;

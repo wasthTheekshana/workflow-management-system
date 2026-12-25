@@ -74,16 +74,16 @@ export function OnlineEditor({ config, onError, onUnsentEditsChange, lockedMessa
   }, [config.document.key]);
 
   return (
-    <div className="flex h-full flex-col rounded border border-gray-200 bg-white">
-      <div className="border-b px-4 py-2">
-        <span className="text-sm font-medium">
+    <div className="flex h-full flex-col rounded-panel border border-rule bg-surface">
+      <div className="flex gap-1 overflow-x-auto border-b border-rule p-2">
+        <span className="px-2 text-sm font-medium text-ink">
           {config.editorConfig.mode === 'edit' ? 'Editing' : 'Viewing'}: {config.document.title}
         </span>
       </div>
-      <div className="relative flex flex-1 flex-col">
-        <div id={containerId} className="flex-1" />
+      <div className="relative flex h-full min-h-0 flex-1 flex-col">
+        <div id={containerId} className="h-full min-h-0 flex-1" />
         {lockedMessage && (
-          <div role="status" className="absolute inset-0 z-10 flex items-center justify-center bg-white/70 text-sm font-medium text-gray-700">
+          <div role="status" className="absolute inset-0 z-10 flex items-center justify-center bg-surface/70 p-4 text-center font-medium text-ink">
             {lockedMessage}
           </div>
         )}

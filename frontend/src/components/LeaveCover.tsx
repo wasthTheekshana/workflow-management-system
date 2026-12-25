@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { ApiError } from '../api/client';
 import type { CreatedLeave, LeaveCover, LeaveInput } from '../api/leave';
 import type { VisibleUser } from '../api/users';
+import { Badge, Button, ConfirmSheet, Field, InlineError, Input, Select } from './ui';
 
 export const personName = (user: { full_name: string | null; email: string }) => user.full_name || user.email;
 
@@ -64,7 +65,6 @@ export function LeaveForm({ colleagues, people, onCreate }: LeaveFormProps) {
     }
   }
 
-  const fieldClass = 'mt-1 w-full rounded border border-gray-300 bg-white px-3 py-2';
   const options = (users: VisibleUser[], exceptId: string) =>
     users
       .filter((user) => user.id !== exceptId)
@@ -75,72 +75,62 @@ export function LeaveForm({ colleagues, people, onCreate }: LeaveFormProps) {
       ));
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-3">
+    <form onSubmit={handleSubmit}>
       {people && (
-        <label className="block text-sm">
-          Person on leave
-          <select required value={userId} onChange={(e) => setUserId(e.target.value)} className={fieldClass}>
+        <Field label="Person on leave">
+          <Select required value={userId} onChange={(e) => setUserId(e.target.value)}>
             <option value="">Choose a person</option>
             {options(people, delegateId)}
-          </select>
-        </label>
+          </Select>
+        </Field>
       )}
-      <label className="block text-sm">
-        Covered by
-        <select required value={delegateId} onChange={(e) => setDelegateId(e.target.value)} className={fieldClass}>
+      <Field label="Covered by">
+        <Select required value={delegateId} onChange={(e) => setDelegateId(e.target.value)}>
           <option value="">Choose a colleague</option>
           {options(colleagues, userId)}
-        </select>
-      </label>
-      <div className="flex gap-3">
-        <label className="block flex-1 text-sm">
-          First day
-          <input
+        </Select>
+      </Field>
+      <div className="grid gap-x-3 sm:grid-cols-2">
+        <Field label="First day">
+          <Input
             type="date"
             required
             min={today()}
             max={LATEST_DAY}
             value={firstDay}
             onChange={(e) => setFirstDay(e.target.value)}
-            className={fieldClass}
           />
-        </label>
-        <label className="block flex-1 text-sm">
-          Last day
-          <input
+        </Field>
+        <Field label="Last day">
+          <Input
             type="date"
             required
             min={firstDay || today()}
             max={LATEST_DAY}
             value={lastDay}
             onChange={(e) => setLastDay(e.target.value)}
-            className={fieldClass}
           />
-        </label>
+        </Field>
       </div>
       {error && (
-        <p role="alert" className="rounded bg-red-50 p-2 text-sm text-red-700">
-          {error}
-        </p>
+        <div className="mb-4">
+          <InlineError>{error}</InlineError>
+        </div>
       )}
       {created && (
-        <p role="status" className="rounded bg-green-50 p-2 text-sm text-green-700">
+        <p role="status" className="mb-4 rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">
           Leave saved. The colleague has been notified.
         </p>
       )}
       {created && created.leftWithoutCover.length > 0 && (
-        <p role="status" className="rounded bg-amber-50 p-2 text-sm text-amber-800">
+        <p role="status" className="mb-4 rounded-control bg-status-due-bg px-3 py-2 text-status-due">
           The person on leave was covering for {created.leftWithoutCover.map(personName).join(', ')} during this time. Those
           colleagues need someone else.
         </p>
       )}
-      <button
-        type="submit"
-        disabled={isSaving}
-        className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-      >
+      <Button type="submit" loading={isSaving}>
         {isSaving ? 'Saving...' : 'Save leave'}
-      </button>
+      </Button>
     </form>
   );
 }
@@ -153,11 +143,13 @@ interface LeaveListProps {
 
 export function LeaveList({ covers, describe, onEnd }: LeaveListProps) {
   const [endingId, setEndingId] = useState<string | null>(null);
+  const [toEnd, setToEnd] = useState<LeaveCover | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const hasStarted = (cover: LeaveCover) => new Date(cover.starts_at) <= new Date();
 
-  async function handleEnd(cover: LeaveCover, hasStarted: boolean) {
-    const question = hasStarted ? 'End this leave now?' : 'Cancel this leave?';
-    if (!onEnd || !window.confirm(`${question} The cover stops at once.`)) return;
+  async function handleEnd(cover: LeaveCover) {
+    if (!onEnd) return;
+    setToEnd(null);
     setError(null);
     setEndingId(cover.id);
     try {
@@ -172,41 +164,49 @@ export function LeaveList({ covers, describe, onEnd }: LeaveListProps) {
   return (
     <>
       {error && (
-        <p role="alert" className="mb-2 rounded bg-red-50 p-2 text-sm text-red-700">
-          {error}
-        </p>
+        <div className="p-4">
+          <InlineError>{error}</InlineError>
+        </div>
       )}
-      <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-        {covers.map((cover) => {
-          const hasStarted = new Date(cover.starts_at) <= new Date();
-          return (
-            <li key={cover.id} className="flex items-center justify-between gap-3 px-4 py-3 text-sm">
-              <span>
-                {describe(cover)}
-                <span className="block text-gray-600">
-                  {formatPeriod(cover)}
-                  {hasStarted && <span className="ml-2 font-medium text-green-700">Active now</span>}
-                </span>
-                {!cover.delegate.is_active && (
-                  <span className="block text-amber-800">
-                    {personName(cover.delegate)} is deactivated, so nobody is covering.
-                  </span>
-                )}
+      <ul className="divide-y divide-rule">
+        {covers.map((cover) => (
+          <li key={cover.id} className="flex items-center justify-between gap-3 px-4 py-3">
+            <div className="min-w-0 break-words">
+              <span className="font-medium text-ink">{describe(cover)}</span>
+              <span className="mt-0.5 flex flex-wrap items-center gap-2 text-muted">
+                {formatPeriod(cover)}
+                {hasStarted(cover) && <Badge tone="approved">Active now</Badge>}
               </span>
-              {onEnd && (
-                <button
-                  type="button"
-                  onClick={() => handleEnd(cover, hasStarted)}
-                  disabled={endingId === cover.id}
-                  className="shrink-0 text-sm text-red-700 hover:underline disabled:opacity-50"
-                >
-                  {hasStarted ? 'End now' : 'Cancel'}
-                </button>
+              {!cover.delegate.is_active && (
+                <span className="block text-status-due">
+                  {personName(cover.delegate)} is deactivated, so nobody is covering.
+                </span>
               )}
-            </li>
-          );
-        })}
+            </div>
+            {onEnd && (
+              <Button
+                type="button"
+                variant="danger-ghost"
+                className="shrink-0"
+                onClick={() => setToEnd(cover)}
+                disabled={endingId === cover.id}
+              >
+                {hasStarted(cover) ? 'End now' : 'Cancel'}
+              </Button>
+            )}
+          </li>
+        ))}
       </ul>
+
+      <ConfirmSheet
+        open={toEnd !== null}
+        title={toEnd && hasStarted(toEnd) ? 'End leave' : 'Cancel leave'}
+        message={`${toEnd && hasStarted(toEnd) ? 'End this leave now?' : 'Cancel this leave?'} The cover stops at once.`}
+        confirmLabel={toEnd && hasStarted(toEnd) ? 'End now' : 'Cancel leave'}
+        destructive
+        onCancel={() => setToEnd(null)}
+        onConfirm={() => toEnd && handleEnd(toEnd)}
+      />
     </>
   );
 }

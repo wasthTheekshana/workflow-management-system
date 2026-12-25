@@ -2,6 +2,8 @@ import { FormEvent, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../api/client';
+import { AuthLayout } from '../components/AuthLayout';
+import { Button, Field, Input, InlineError } from '../components/ui';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -26,41 +28,27 @@ export function LoginPage() {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-gray-50">
-      <form onSubmit={handleSubmit} className="w-full max-w-sm rounded-lg bg-white p-8 shadow">
-        <h1 className="mb-6 text-xl font-bold text-gray-900">Sign in</h1>
-        {error && <p className="mb-4 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-        <label className="mb-3 block text-sm">
-          Email
-          <input
-            type="email"
-            required
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <label className="mb-6 block text-sm">
-          Password
-          <input
-            type="password"
-            required
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          />
-        </label>
-        <button
-          type="submit"
-          disabled={isSubmitting}
-          className="w-full rounded bg-blue-600 py-2 text-white hover:bg-blue-700 disabled:opacity-50"
-        >
+    <AuthLayout
+      title="Sign in"
+      subtitle="Use your work email to continue."
+      footer={
+        <Link to="/forgot-password" className="text-accent hover:underline">
+          Forgot your password?
+        </Link>
+      }
+    >
+      <form onSubmit={handleSubmit}>
+        {error && <div className="mb-4"><InlineError>{error}</InlineError></div>}
+        <Field label="Email">
+          <Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
+        </Field>
+        <Field label="Password">
+          <Input type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} />
+        </Field>
+        <Button type="submit" loading={isSubmitting} className="w-full">
           {isSubmitting ? 'Signing in...' : 'Sign in'}
-        </button>
+        </Button>
       </form>
-      <Link to="/forgot-password" className="mt-4 block text-center text-sm text-blue-700 hover:underline">
-        Forgot password?
-      </Link>
-    </div>
+    </AuthLayout>
   );
 }

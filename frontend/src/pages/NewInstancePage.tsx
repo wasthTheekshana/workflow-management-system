@@ -1,4 +1,4 @@
-import { FormEvent, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import {
@@ -12,20 +12,24 @@ import { listVisibleGroups } from '../api/groups';
 import { ApiError } from '../api/client';
 import { emptyStageRow, StageBuilder, StageRow } from '../components/StageBuilder';
 import { RichTextEditor } from '../components/RichTextEditor';
+import { Button, Field, InlineError, Input, PageHeader, Panel, Select, Spinner } from '../components/ui';
 
 type StartMode = 'existing' | 'own-document';
 
 export function NewInstancePage() {
   const navigate = useNavigate();
-  const { data: documentTypes, isLoading } = useQuery({
+  const { data: documentTypes, isLoading, isError: typesFailed } = useQuery({
     queryKey: ['startableDocumentTypes'],
     queryFn: listStartableDocumentTypes,
   });
-  const { data: visibleUsers } = useQuery({ queryKey: ['visibleUsers'], queryFn: listVisibleUsers });
-  const { data: visibleGroups } = useQuery({ queryKey: ['visibleGroups'], queryFn: listVisibleGroups });
+  const { data: visibleUsers, isError: usersFailed } = useQuery({ queryKey: ['visibleUsers'], queryFn: listVisibleUsers });
+  const { data: visibleGroups, isError: groupsFailed } = useQuery({ queryKey: ['visibleGroups'], queryFn: listVisibleGroups });
 
   const [mode, setMode] = useState<StartMode>('existing');
   const [error, setError] = useState<string | null>(null);
+  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [attempted, setAttempted] = useState(false);
+  const errorRef = useRef<HTMLDivElement>(null);
 
   // "Use an existing document type" mode
   const [documentTypeId, setDocumentTypeId] = useState('');
@@ -75,14 +79,12 @@ export function NewInstancePage() {
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to start document'),
   });
 
-  function handleExistingSubmit(event: FormEvent) {
-    event.preventDefault();
+  function handleExistingSubmit() {
     setError(null);
     startMutation.mutate();
   }
 
-  function handleOwnDocumentSubmit(event: FormEvent) {
-    event.preventDefault();
+  function handleOwnDocumentSubmit() {
     setError(null);
     startFromOwnDocumentMutation.mutate();
   }
@@ -100,152 +102,291 @@ export function NewInstancePage() {
     (ownContentFormat === 'docx' ? Boolean(ownFile) : true) &&
     ownStageRows.every((row) => row.name.trim().length > 0 && row.assigneeId.length > 0);
 
-  return (
-    <div className="max-w-md">
-      <h1 className="mb-4 text-xl font-bold">Start a Document</h1>
+  const stagesValid = (rows: StageRow[]) => rows.every((row) => row.name.trim().length > 0 && row.assigneeId.length > 0);
+  const canAdvance =
+    step === 1
+      ? mode === 'own-document' || Boolean(documentTypeId)
+      : mode === 'existing'
+        ? canSubmitExisting
+        : canSubmitOwnDocument;
+  const canSubmit = mode === 'existing' ? canSubmitExisting : canSubmitOwnDocument;
+  const isSubmitting = mode === 'existing' ? startMutation.isPending : startFromOwnDocumentMutation.isPending;
+  const stagesMessage = 'Give every stage a name and choose who handles it.';
 
-      <div className="mb-4 flex gap-4 text-sm">
-        <label className="flex items-center gap-1">
-          <input type="radio" name="startMode" checked={mode === 'existing'} onChange={() => setMode('existing')} />
-          Use an existing document type
-        </label>
-        <label className="flex items-center gap-1">
-          <input
-            type="radio"
-            name="startMode"
-            checked={mode === 'own-document'}
-            onChange={() => setMode('own-document')}
-          />
-          Start from my own document
-        </label>
+  function goTo(next: 1 | 2 | 3) {
+    setStep(next);
+    setAttempted(false);
+    setError(null);
+  }
+
+  function handleContinue() {
+    if (!canAdvance) {
+      setAttempted(true);
+      return;
+    }
+    goTo((step + 1) as 2 | 3);
+  }
+
+  function handleSubmit() {
+    if (!canSubmit || isSubmitting) return;
+    if (mode === 'existing') handleExistingSubmit();
+    else handleOwnDocumentSubmit();
+  }
+
+  function assigneeLabel(row: StageRow) {
+    if (row.assigneeType === 'user') {
+      const u = visibleUsers?.find((x) => x.id === row.assigneeId);
+      return `Person: ${u ? u.full_name || u.email : 'Unknown'}`;
+    }
+    const g = visibleGroups?.find((x) => x.id === row.assigneeId);
+    return `Group: ${g ? g.name : 'Unknown'}${row.assigneeGroupLevel ? `, level ${row.assigneeGroupLevel}` : ', any level'}`;
+  }
+
+  function renderStageReview(rows: StageRow[]) {
+    return (
+      <div>
+        <dt className="text-sm text-muted">Approval stages</dt>
+        <dd>
+          <ol className="mt-1 list-decimal space-y-1 pl-5">
+            {rows.map((row, i) => (
+              <li key={i}>
+                <span className="font-medium text-ink">{row.name}</span>
+                <span className="block text-sm text-muted">{assigneeLabel(row)}</span>
+              </li>
+            ))}
+          </ol>
+        </dd>
       </div>
+    );
+  }
 
-      {error && <p className="mb-3 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+  // The sticky action bar can cover the error banner on phones, so bring it into view when it appears.
+  useEffect(() => {
+    if (!error) return;
+    const reduce = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    errorRef.current?.scrollIntoView({ block: 'nearest', behavior: reduce ? 'auto' : 'smooth' });
+  }, [error]);
 
-      {mode === 'existing' && (
-        <>
-          {isLoading && <p className="text-sm text-gray-500">Loading document types...</p>}
-          <form onSubmit={handleExistingSubmit} className="space-y-3 rounded border border-gray-200 bg-white p-4">
-            <label className="block text-sm">
-              Document type
-              <select
-                required
-                value={documentTypeId}
-                onChange={(e) => {
-                  setDocumentTypeId(e.target.value);
-                  setStageRows([emptyStageRow()]);
-                }}
-                className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-              >
-                <option value="">Select a document type</option>
-                {documentTypes?.map((dt) => (
-                  <option key={dt.id} value={dt.id}>
-                    {dt.name}
-                  </option>
-                ))}
-              </select>
-            </label>
+  const radioLabel = 'flex min-h-11 items-center gap-2 sm:min-h-9';
 
-            {isAdhoc && (
-              <StageBuilder
-                stageRows={stageRows}
-                visibleUsers={visibleUsers}
-                visibleGroups={visibleGroups}
-                onUpdateRow={(index, patch) => updateRow(stageRows, setStageRows, index, patch)}
-                onAddRow={() => setStageRows([...stageRows, emptyStageRow()])}
-                onRemoveRow={(index) =>
-                  setStageRows(stageRows.length > 1 ? stageRows.filter((_, i) => i !== index) : stageRows)
-                }
-              />
-            )}
+  return (
+    <div className="pb-28 sm:pb-0">
+      <PageHeader title="Start document" description="Choose a type, add details, then submit for review." />
+      <ol className="mb-5 flex max-w-2xl gap-2" aria-label="Progress">
+        {['Type', 'Details', 'Review'].map((label, i) => (
+          <li
+            key={label}
+            aria-current={step === i + 1 ? 'step' : undefined}
+            className={`flex-1 border-t-2 pt-2 text-sm ${step >= i + 1 ? 'border-accent text-ink' : 'border-rule text-muted'}`}
+          >
+            {label}
+          </li>
+        ))}
+      </ol>
 
-            <button
-              type="submit"
-              disabled={startMutation.isPending || !canSubmitExisting}
-              className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-            >
-              Start
-            </button>
-          </form>
-        </>
+      {isLoading && <Spinner label="Loading document types" />}
+      {typesFailed && (
+        <div className="mb-3 max-w-2xl">
+          <InlineError>Document types could not be loaded. Refresh the page to try again.</InlineError>
+        </div>
+      )}
+      {(usersFailed || groupsFailed) && (
+        <div className="mb-3 max-w-2xl">
+          <InlineError>The list of people and groups could not be loaded. Refresh the page to try again.</InlineError>
+        </div>
+      )}
+      {error && (
+        <div ref={errorRef} className="mb-3 max-w-2xl">
+          <InlineError>{error}</InlineError>
+        </div>
       )}
 
-      {mode === 'own-document' && (
-        <form onSubmit={handleOwnDocumentSubmit} className="space-y-3 rounded border border-gray-200 bg-white p-4">
-          <label className="block text-sm">
-            Document title
-            <input
-              type="text"
-              required
-              value={ownName}
-              onChange={(e) => setOwnName(e.target.value)}
-              className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-            />
-          </label>
-
-          <div className="flex gap-4 text-sm">
-            <label className="flex items-center gap-1">
-              <input
-                type="radio"
-                name="ownContentFormat"
-                checked={ownContentFormat === 'docx'}
-                onChange={() => setOwnContentFormat('docx')}
-              />
-              Upload a Word document
-            </label>
-            <label className="flex items-center gap-1">
-              <input
-                type="radio"
-                name="ownContentFormat"
-                checked={ownContentFormat === 'richtext'}
-                onChange={() => setOwnContentFormat('richtext')}
-              />
-              Write rich text
-            </label>
-          </div>
-
-          {ownContentFormat === 'docx' ? (
-            <label className="block text-sm">
-              File
-              <input
-                type="file"
-                required
-                accept=".docx"
-                onChange={(e) => setOwnFile(e.target.files?.[0] ?? null)}
-                className="mt-1 w-full text-sm"
-              />
-            </label>
-          ) : (
-            <div style={{ minHeight: '30vh' }}>
-              <RichTextEditor
-                title={ownName || 'New document'}
-                initialContent={ownContent}
-                editable
-                onChange={setOwnContent}
-              />
-            </div>
+      <form onSubmit={(e) => e.preventDefault()} noValidate>
+        <Panel className="max-w-2xl">
+          {step === 1 && (
+            <>
+              <fieldset className="mb-4">
+                <legend className="mb-1 font-medium text-ink">How do you want to start?</legend>
+                <label className={radioLabel}>
+                  <input type="radio" name="startMode" checked={mode === 'existing'} onChange={() => setMode('existing')} />
+                  Use an existing document type
+                </label>
+                <label className={radioLabel}>
+                  <input
+                    type="radio"
+                    name="startMode"
+                    checked={mode === 'own-document'}
+                    onChange={() => setMode('own-document')}
+                  />
+                  Start from my own document
+                </label>
+              </fieldset>
+              {mode === 'existing' ? (
+                <Field label="Document type" error={attempted && !documentTypeId ? 'Choose a document type' : null}>
+                  <Select
+                    value={documentTypeId}
+                    onChange={(e) => {
+                      setDocumentTypeId(e.target.value);
+                      setStageRows([emptyStageRow()]);
+                    }}
+                  >
+                    <option value="">Select a document type</option>
+                    {documentTypes?.map((dt) => (
+                      <option key={dt.id} value={dt.id}>
+                        {dt.name}
+                      </option>
+                    ))}
+                  </Select>
+                </Field>
+              ) : (
+                <p className="text-muted">Next you will name the document, add its content, and set who approves it.</p>
+              )}
+            </>
           )}
 
-          <StageBuilder
-            stageRows={ownStageRows}
-            visibleUsers={visibleUsers}
-            visibleGroups={visibleGroups}
-            onUpdateRow={(index, patch) => updateRow(ownStageRows, setOwnStageRows, index, patch)}
-            onAddRow={() => setOwnStageRows([...ownStageRows, emptyStageRow()])}
-            onRemoveRow={(index) =>
-              setOwnStageRows(ownStageRows.length > 1 ? ownStageRows.filter((_, i) => i !== index) : ownStageRows)
-            }
-          />
+          {step === 2 && mode === 'existing' && (
+            <>
+              {isAdhoc ? (
+                <>
+                  <StageBuilder
+                    stageRows={stageRows}
+                    visibleUsers={visibleUsers}
+                    visibleGroups={visibleGroups}
+                    onUpdateRow={(index, patch) => updateRow(stageRows, setStageRows, index, patch)}
+                    onAddRow={() => setStageRows([...stageRows, emptyStageRow()])}
+                    onRemoveRow={(index) =>
+                      setStageRows(stageRows.length > 1 ? stageRows.filter((_, i) => i !== index) : stageRows)
+                    }
+                  />
+                  {attempted && !stagesValid(stageRows) && (
+                    <p role="alert" className="mt-2 text-sm text-status-overdue">{stagesMessage}</p>
+                  )}
+                </>
+              ) : (
+                <p className="text-muted">
+                  {selectedDocumentType?.name ?? 'This document type'} follows a fixed workflow, so there is nothing more to
+                  add. Continue to review.
+                </p>
+              )}
+            </>
+          )}
 
-          <button
-            type="submit"
-            disabled={startFromOwnDocumentMutation.isPending || !canSubmitOwnDocument}
-            className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-          >
-            Start
-          </button>
-        </form>
-      )}
+          {step === 2 && mode === 'own-document' && (
+            <>
+              <Field label="Document title" error={attempted && ownName.trim().length === 0 ? 'Enter a document title' : null}>
+                <Input type="text" value={ownName} onChange={(e) => setOwnName(e.target.value)} />
+              </Field>
+
+              <fieldset className="mb-4">
+                <legend className="mb-1 font-medium text-ink">Content</legend>
+                <label className={radioLabel}>
+                  <input
+                    type="radio"
+                    name="ownContentFormat"
+                    checked={ownContentFormat === 'docx'}
+                    onChange={() => setOwnContentFormat('docx')}
+                  />
+                  Upload a Word document
+                </label>
+                <label className={radioLabel}>
+                  <input
+                    type="radio"
+                    name="ownContentFormat"
+                    checked={ownContentFormat === 'richtext'}
+                    onChange={() => setOwnContentFormat('richtext')}
+                  />
+                  Write rich text
+                </label>
+              </fieldset>
+
+              {ownContentFormat === 'docx' ? (
+                <Field
+                  label="File"
+                  hint={ownFile ? `Selected: ${ownFile.name}` : 'Word documents (.docx) only.'}
+                  error={attempted && !ownFile ? 'Choose a .docx file to upload' : null}
+                >
+                  <Input type="file" accept=".docx" onChange={(e) => setOwnFile(e.target.files?.[0] ?? null)} />
+                </Field>
+              ) : (
+                <div className="mb-4" style={{ minHeight: '30vh' }}>
+                  <RichTextEditor
+                    title={ownName || 'New document'}
+                    initialContent={ownContent}
+                    editable
+                    onChange={setOwnContent}
+                  />
+                </div>
+              )}
+
+              <StageBuilder
+                stageRows={ownStageRows}
+                visibleUsers={visibleUsers}
+                visibleGroups={visibleGroups}
+                onUpdateRow={(index, patch) => updateRow(ownStageRows, setOwnStageRows, index, patch)}
+                onAddRow={() => setOwnStageRows([...ownStageRows, emptyStageRow()])}
+                onRemoveRow={(index) =>
+                  setOwnStageRows(ownStageRows.length > 1 ? ownStageRows.filter((_, i) => i !== index) : ownStageRows)
+                }
+              />
+              {attempted && !stagesValid(ownStageRows) && (
+                <p role="alert" className="mt-2 text-sm text-status-overdue">{stagesMessage}</p>
+              )}
+            </>
+          )}
+
+          {step === 3 && (
+            <dl className="space-y-4">
+              {mode === 'existing' ? (
+                <>
+                  <div>
+                    <dt className="text-sm text-muted">Document type</dt>
+                    <dd className="font-medium text-ink">{selectedDocumentType?.name}</dd>
+                  </div>
+                  {isAdhoc ? (
+                    renderStageReview(stageRows)
+                  ) : (
+                    <div>
+                      <dt className="text-sm text-muted">Approval stages</dt>
+                      <dd>Set by the workflow of this document type.</dd>
+                    </div>
+                  )}
+                </>
+              ) : (
+                <>
+                  <div>
+                    <dt className="text-sm text-muted">Document title</dt>
+                    <dd className="font-medium text-ink">{ownName}</dd>
+                  </div>
+                  <div>
+                    <dt className="text-sm text-muted">Content</dt>
+                    <dd>
+                      {ownContentFormat === 'docx' ? `Word document: ${ownFile?.name ?? ''}` : 'Rich text written in the editor'}
+                    </dd>
+                  </div>
+                  {renderStageReview(ownStageRows)}
+                </>
+              )}
+            </dl>
+          )}
+        </Panel>
+
+        <div className="sticky bottom-0 -mx-4 mt-4 flex max-w-2xl gap-2 border-t border-rule bg-surface px-4 py-3 pb-safe sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
+          {step > 1 && (
+            <Button type="button" variant="secondary" disabled={isSubmitting} onClick={() => goTo((step - 1) as 1 | 2)}>
+              Back
+            </Button>
+          )}
+          {step < 3 ? (
+            <Button type="button" onClick={handleContinue} aria-disabled={!canAdvance || undefined}>
+              Continue
+            </Button>
+          ) : (
+            <Button type="button" loading={isSubmitting} disabled={!canSubmit} onClick={handleSubmit}>
+              Submit for review
+            </Button>
+          )}
+        </div>
+      </form>
     </div>
   );
 }

@@ -5,6 +5,7 @@ import { addTemplateFileContentVersion, getTemplateFile, uploadTemplateFileVersi
 import { getTemplateEditConfig } from '../../api/documentEditing';
 import { DocumentPanel } from '../../components/DocumentPanel';
 import { ApiError } from '../../api/client';
+import { Button, buttonClass, EmptyState, InlineError, LinkButton, PageHeader, Panel, Spinner } from '../../components/ui';
 
 export function TemplateFileDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -44,73 +45,82 @@ export function TemplateFileDetailPage() {
     event.target.value = '';
   }
 
-  if (isLoading) return <p className="text-sm text-gray-500">Loading...</p>;
-  if (!templateFile) return <p className="text-sm text-red-700">Template file not found.</p>;
+  if (isLoading) return <Spinner />;
+  if (!templateFile) return <InlineError>Template file could not be loaded. Refresh to try again.</InlineError>;
 
   const isRichText = templateFile.content_format === 'richtext';
   const latestVersion = templateFile.versions[0];
 
   return (
-    <div className="flex flex-col gap-6 lg:flex-row">
-      <div className="max-w-2xl flex-shrink-0 lg:w-[28rem]">
-        <h1 className="mb-4 text-xl font-bold">{templateFile.name}</h1>
+    <div className="min-w-0">
+      <PageHeader
+        title={templateFile.name}
+        actions={
+          <LinkButton to="/admin/template-files" variant="ghost">
+            Back to list
+          </LinkButton>
+        }
+      />
+      <div className="flex flex-col gap-6 lg:flex-row">
+        <div className="min-w-0 flex-shrink-0 space-y-5 lg:w-[28rem]">
+          {error && <InlineError>{error}</InlineError>}
 
-        {error && <p className="mb-4 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-
-        <div className="mb-6 flex flex-wrap gap-2">
           {!isRichText && (
-            <>
-              <label className="rounded border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-gray-50">
+            <div className="flex flex-wrap gap-2">
+              <label
+                className={`${buttonClass('secondary', 'cursor-pointer focus-within:ring-2 focus-within:ring-accent')} ${
+                  uploadMutation.isPending ? 'pointer-events-none opacity-50' : ''
+                }`}
+              >
                 Upload new version
                 <input
                   type="file"
                   onChange={handleFileChange}
-                  className="hidden"
+                  className="sr-only"
                   disabled={uploadMutation.isPending}
                 />
               </label>
-              <button
-                onClick={invalidate}
-                className="rounded border border-gray-300 bg-white px-3 py-2 text-sm hover:bg-gray-50"
-              >
+              <Button type="button" variant="secondary" onClick={invalidate}>
                 Refresh status
-              </button>
-            </>
+              </Button>
+            </div>
           )}
+
+          <Panel title="Versions" padded={false}>
+            {templateFile.versions.length === 0 ? (
+              <EmptyState title="No versions uploaded yet" />
+            ) : (
+              <ul className="divide-y divide-rule">
+                {templateFile.versions.map((version) => (
+                  <li key={version.id} className="break-words px-4 py-3">
+                    v{version.version_number} — uploaded {new Date(version.created_at).toLocaleString()}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Panel>
         </div>
 
-        <h2 className="mb-2 text-sm font-semibold text-gray-700">Versions</h2>
-        <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-          {templateFile.versions.map((version) => (
-            <li key={version.id} className="px-4 py-3 text-sm">
-              v{version.version_number} — uploaded {new Date(version.created_at).toLocaleString()}
-            </li>
-          ))}
-          {templateFile.versions.length === 0 && (
-            <li className="px-4 py-3 text-sm text-gray-500">No versions uploaded yet.</li>
-          )}
-        </ul>
-      </div>
-
-      <div className="min-h-[70vh] flex-1">
-        <DocumentPanel
-          format={templateFile.content_format}
-          title={templateFile.name}
-          richText={
-            isRichText
-              ? {
-                  content: latestVersion?.content ?? '',
-                  editable: true,
-                  saving: saveContentMutation.isPending,
-                  onSave: (content) => saveContentMutation.mutate(content),
-                }
-              : undefined
-          }
-          docxQueryKey={['templateEditConfig', id]}
-          fetchDocxConfig={() => getTemplateEditConfig(id!)}
-          docxEnabled={templateFile.versions.length > 0}
-          onError={setError}
-        />
+        <div className="min-h-[70vh] flex-1">
+          <DocumentPanel
+            format={templateFile.content_format}
+            title={templateFile.name}
+            richText={
+              isRichText
+                ? {
+                    content: latestVersion?.content ?? '',
+                    editable: true,
+                    saving: saveContentMutation.isPending,
+                    onSave: (content) => saveContentMutation.mutate(content),
+                  }
+                : undefined
+            }
+            docxQueryKey={['templateEditConfig', id]}
+            fetchDocxConfig={() => getTemplateEditConfig(id!)}
+            docxEnabled={templateFile.versions.length > 0}
+            onError={setError}
+          />
+        </div>
       </div>
     </div>
   );

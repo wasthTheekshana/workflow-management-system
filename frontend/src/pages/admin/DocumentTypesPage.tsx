@@ -10,10 +10,26 @@ import {
 import { listTemplateFiles } from '../../api/templateFiles';
 import { listWorkflowTemplates } from '../../api/workflowTemplates';
 import { ApiError } from '../../api/client';
+import {
+  Badge,
+  Button,
+  Column,
+  DataTable,
+  EmptyState,
+  Field,
+  InlineError,
+  Input,
+  PageHeader,
+  Select,
+  Sheet,
+  Spinner,
+} from '../../components/ui';
+
+type DocumentTypeRow = NonNullable<Awaited<ReturnType<typeof listDocumentTypes>>>[number];
 
 export function DocumentTypesPage() {
   const queryClient = useQueryClient();
-  const { data: documentTypes, isLoading } = useQuery({ queryKey: ['documentTypes'], queryFn: listDocumentTypes });
+  const { data: documentTypes, isLoading, error: loadError } = useQuery({ queryKey: ['documentTypes'], queryFn: listDocumentTypes });
   const { data: templateFiles } = useQuery({ queryKey: ['templateFiles'], queryFn: listTemplateFiles });
   const { data: workflowTemplates } = useQuery({ queryKey: ['workflowTemplates'], queryFn: listWorkflowTemplates });
 
@@ -24,6 +40,7 @@ export function DocumentTypesPage() {
   const [error, setError] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [editingName, setEditingName] = useState('');
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   function invalidate() {
     queryClient.invalidateQueries({ queryKey: ['documentTypes'] });
@@ -42,6 +59,7 @@ export function DocumentTypesPage() {
       setTemplateFileId('');
       setWorkflowMode('predefined');
       setWorkflowTemplateId('');
+      setSheetOpen(false);
       invalidate();
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create document type'),
@@ -77,121 +95,137 @@ export function DocumentTypesPage() {
     updateMutation.mutate({ id, name: editingName });
   }
 
-  return (
-    <div className="max-w-3xl">
-      <h1 className="mb-4 text-xl font-bold">Document Types</h1>
+  function openCreate() {
+    setError(null);
+    setSheetOpen(true);
+  }
 
-      <form onSubmit={handleCreate} className="mb-6 space-y-3 rounded border border-gray-200 bg-white p-4">
-        <label className="block text-sm">
-          Name
-          <input
+  const columns: Column<DocumentTypeRow>[] = [
+    {
+      key: 'name',
+      header: 'Name',
+      primary: true,
+      cell: (dt) =>
+        editingId === dt.id ? (
+          <Input
             type="text"
-            required
-            value={name}
-            onChange={(e) => setName(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
+            aria-label="Document type name"
+            value={editingName}
+            onChange={(e) => setEditingName(e.target.value)}
           />
-        </label>
-        <label className="block text-sm">
-          Template file
-          <select
-            required
-            value={templateFileId}
-            onChange={(e) => setTemplateFileId(e.target.value)}
-            className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-          >
-            <option value="">Select a template file</option>
-            {templateFiles?.map((tf) => (
-              <option key={tf.id} value={tf.id}>
-                {tf.name}
-              </option>
-            ))}
-          </select>
-        </label>
-        <div className="flex gap-4 text-sm">
-          <label className="flex items-center gap-1">
-            <input
-              type="radio"
-              checked={workflowMode === 'predefined'}
-              onChange={() => setWorkflowMode('predefined')}
-            />
-            Predefined workflow
-          </label>
-          <label className="flex items-center gap-1">
-            <input type="radio" checked={workflowMode === 'adhoc'} onChange={() => setWorkflowMode('adhoc')} />
-            Users define the workflow when they start it
-          </label>
+        ) : (
+          <span className="break-words">{dt.name}</span>
+        ),
+    },
+    {
+      key: 'mode',
+      header: 'Workflow',
+      cell: (dt) => <Badge tone="neutral">{dt.workflow_mode === 'adhoc' ? 'Ad-hoc' : 'Predefined'}</Badge>,
+    },
+    {
+      key: 'actions',
+      header: 'Actions',
+      align: 'right',
+      cell: (dt) => (
+        <div className="flex flex-wrap justify-end gap-2">
+          {editingId === dt.id ? (
+            <Button type="button" variant="secondary" onClick={() => saveEdit(dt.id)}>
+              Save
+            </Button>
+          ) : (
+            <Button type="button" variant="secondary" onClick={() => startEditing(dt.id, dt.name)}>
+              Edit
+            </Button>
+          )}
+          <Button type="button" variant="danger-ghost" onClick={() => deleteMutation.mutate(dt.id)}>
+            Delete
+          </Button>
         </div>
-        {workflowMode === 'predefined' && (
-          <label className="block text-sm">
-            Workflow template
-            <select
-              required
-              value={workflowTemplateId}
-              onChange={(e) => setWorkflowTemplateId(e.target.value)}
-              className="mt-1 w-full rounded border border-gray-300 px-3 py-2"
-            >
-              <option value="">Select a workflow template</option>
-              {workflowTemplates?.map((wt) => (
-                <option key={wt.id} value={wt.id}>
-                  {wt.name}
+      ),
+    },
+  ];
+
+  const addButton = (
+    <Button type="button" onClick={openCreate}>
+      Add document type
+    </Button>
+  );
+
+  return (
+    <div className="min-w-0">
+      <PageHeader title="Document Types" description="The kinds of documents people can submit, and how each one is approved." actions={addButton} />
+
+      {error && !sheetOpen && (
+        <div className="mb-4">
+          <InlineError>{error}</InlineError>
+        </div>
+      )}
+      {isLoading && <Spinner />}
+      {loadError && <InlineError>Document types could not be loaded. Refresh to try again.</InlineError>}
+      {documentTypes && (
+        <DataTable
+          rows={documentTypes}
+          rowKey={(dt) => dt.id}
+          columns={columns}
+          empty={<EmptyState title="No document types yet" hint="Add a document type to let people start requests." action={addButton} />}
+        />
+      )}
+
+      <Sheet
+        open={sheetOpen}
+        title="Add document type"
+        onClose={() => { setSheetOpen(false); setError(null); }}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => { setSheetOpen(false); setError(null); }}>
+              Cancel
+            </Button>
+            <Button type="submit" form="create-document-type-form" loading={createMutation.isPending}>
+              Create
+            </Button>
+          </>
+        }
+      >
+        <form id="create-document-type-form" onSubmit={handleCreate}>
+          <Field label="Name">
+            <Input type="text" required value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <Field label="Template file">
+            <Select required value={templateFileId} onChange={(e) => setTemplateFileId(e.target.value)}>
+              <option value="">Select a template file</option>
+              {templateFiles?.map((tf) => (
+                <option key={tf.id} value={tf.id}>
+                  {tf.name}
                 </option>
               ))}
-            </select>
-          </label>
-        )}
-        {error && <p className="rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
-        <button
-          type="submit"
-          disabled={createMutation.isPending}
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          Create
-        </button>
-      </form>
-
-      {isLoading && <p className="text-sm text-gray-500">Loading...</p>}
-      <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-        {documentTypes?.map((documentType) => (
-          <li key={documentType.id} className="flex items-center justify-between px-4 py-3 text-sm">
-            {editingId === documentType.id ? (
-              <input
-                type="text"
-                value={editingName}
-                onChange={(e) => setEditingName(e.target.value)}
-                className="mr-2 flex-1 rounded border border-gray-300 px-2 py-1"
-              />
-            ) : (
-              <span>
-                {documentType.name}{' '}
-                <span className="text-xs text-gray-500">
-                  ({documentType.workflow_mode === 'adhoc' ? 'ad-hoc' : 'predefined'})
-                </span>
-              </span>
-            )}
-            <span className="flex gap-3">
-              {editingId === documentType.id ? (
-                <button onClick={() => saveEdit(documentType.id)} className="text-blue-700 hover:underline">
-                  Save
-                </button>
-              ) : (
-                <button
-                  onClick={() => startEditing(documentType.id, documentType.name)}
-                  className="text-blue-700 hover:underline"
-                >
-                  Edit
-                </button>
-              )}
-              <button
-                onClick={() => deleteMutation.mutate(documentType.id)}
-                className="text-red-700 hover:underline"
-              >
-                Delete
-              </button>
-            </span>
-          </li>
-        ))}
-      </ul>
+            </Select>
+          </Field>
+          <fieldset className="mb-4 space-y-2">
+            <legend className="mb-1 font-medium text-ink">Workflow</legend>
+            <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
+              <input type="radio" checked={workflowMode === 'predefined'} onChange={() => setWorkflowMode('predefined')} />
+              Predefined workflow
+            </label>
+            <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
+              <input type="radio" checked={workflowMode === 'adhoc'} onChange={() => setWorkflowMode('adhoc')} />
+              Users define the workflow when they start it
+            </label>
+          </fieldset>
+          {workflowMode === 'predefined' && (
+            <Field label="Workflow template">
+              <Select required value={workflowTemplateId} onChange={(e) => setWorkflowTemplateId(e.target.value)}>
+                <option value="">Select a workflow template</option>
+                {workflowTemplates?.map((wt) => (
+                  <option key={wt.id} value={wt.id}>
+                    {wt.name}
+                  </option>
+                ))}
+              </Select>
+            </Field>
+          )}
+          {error && <InlineError>{error}</InlineError>}
+        </form>
+      </Sheet>
     </div>
   );
 }

@@ -1,21 +1,27 @@
 import { FormEvent, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { ContentFormat, createTemplateFile, listTemplateFiles } from '../../api/templateFiles';
 import { ApiError } from '../../api/client';
+import { Button, Column, DataTable, EmptyState, Field, InlineError, Input, PageHeader, Sheet, Spinner } from '../../components/ui';
+
+type TemplateFileRow = NonNullable<Awaited<ReturnType<typeof listTemplateFiles>>>[number];
 
 export function TemplateFilesPage() {
   const queryClient = useQueryClient();
-  const { data: templateFiles, isLoading } = useQuery({ queryKey: ['templateFiles'], queryFn: listTemplateFiles });
+  const navigate = useNavigate();
+  const { data: templateFiles, isLoading, error: loadError } = useQuery({ queryKey: ['templateFiles'], queryFn: listTemplateFiles });
   const [name, setName] = useState('');
   const [contentFormat, setContentFormat] = useState<ContentFormat>('richtext');
   const [error, setError] = useState<string | null>(null);
+  const [sheetOpen, setSheetOpen] = useState(false);
 
   const createMutation = useMutation({
     mutationFn: () => createTemplateFile(name, contentFormat),
     onSuccess: () => {
       setName('');
       setContentFormat('richtext');
+      setSheetOpen(false);
       queryClient.invalidateQueries({ queryKey: ['templateFiles'] });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create template file'),
@@ -27,57 +33,75 @@ export function TemplateFilesPage() {
     createMutation.mutate();
   }
 
+  function openCreate() {
+    setError(null);
+    setSheetOpen(true);
+  }
+
+  const columns: Column<TemplateFileRow>[] = [
+    { key: 'name', header: 'Name', primary: true, cell: (t) => (
+        <Link to={`/admin/template-files/${t.id}`} onClick={(e) => e.stopPropagation()} className="break-words text-accent hover:underline">
+          {t.name}
+        </Link>
+      ),
+    },
+  ];
+
+  const addButton = (
+    <Button type="button" onClick={openCreate}>
+      Create template file
+    </Button>
+  );
+
   return (
-    <div className="max-w-2xl">
-      <h1 className="mb-4 text-xl font-bold">Template Files</h1>
+    <div className="min-w-0">
+      <PageHeader title="Template Files" description="Document templates that document types are based on." actions={addButton} />
 
-      <form onSubmit={handleSubmit} className="mb-6 flex flex-wrap items-center gap-2">
-        <input
-          type="text"
-          required
-          placeholder="Template file name"
-          value={name}
-          onChange={(e) => setName(e.target.value)}
-          className="flex-1 rounded border border-gray-300 px-3 py-2 text-sm"
+      {isLoading && <Spinner />}
+      {loadError && <InlineError>Template files could not be loaded. Refresh to try again.</InlineError>}
+      {templateFiles && (
+        <DataTable
+          rows={templateFiles}
+          rowKey={(t) => t.id}
+          columns={columns}
+          onRowClick={(t) => navigate(`/admin/template-files/${t.id}`)}
+          empty={<EmptyState title="No template files yet" hint="Create a template file to get started." action={addButton} />}
         />
-        <label className="flex items-center gap-1 text-sm">
-          <input
-            type="radio"
-            name="contentFormat"
-            checked={contentFormat === 'docx'}
-            onChange={() => setContentFormat('docx')}
-          />
-          Word document (.docx)
-        </label>
-        <label className="flex items-center gap-1 text-sm">
-          <input
-            type="radio"
-            name="contentFormat"
-            checked={contentFormat === 'richtext'}
-            onChange={() => setContentFormat('richtext')}
-          />
-          Rich text
-        </label>
-        <button
-          type="submit"
-          disabled={createMutation.isPending}
-          className="rounded bg-blue-600 px-4 py-2 text-sm text-white hover:bg-blue-700 disabled:opacity-50"
-        >
-          Create
-        </button>
-      </form>
-      {error && <p className="mb-4 rounded bg-red-50 p-2 text-sm text-red-700">{error}</p>}
+      )}
 
-      {isLoading && <p className="text-sm text-gray-500">Loading...</p>}
-      <ul className="divide-y divide-gray-200 rounded border border-gray-200 bg-white">
-        {templateFiles?.map((templateFile) => (
-          <li key={templateFile.id} className="px-4 py-3 text-sm">
-            <Link to={`/admin/template-files/${templateFile.id}`} className="text-blue-700 hover:underline">
-              {templateFile.name}
-            </Link>
-          </li>
-        ))}
-      </ul>
+      <Sheet
+        open={sheetOpen}
+        title="Create template file"
+        onClose={() => { setSheetOpen(false); setError(null); }}
+        footer={
+          <>
+            <Button type="button" variant="secondary" onClick={() => { setSheetOpen(false); setError(null); }}>
+              Cancel
+            </Button>
+            <Button type="submit" form="create-template-file-form" loading={createMutation.isPending}>
+              Create
+            </Button>
+          </>
+        }
+      >
+        <form id="create-template-file-form" onSubmit={handleSubmit}>
+          <Field label="Template file name">
+            <Input type="text" required placeholder="Template file name" value={name} onChange={(e) => setName(e.target.value)} />
+          </Field>
+          <fieldset className="mb-4 space-y-2">
+            <legend className="mb-1 font-medium text-ink">Format</legend>
+            <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
+              <input type="radio" name="contentFormat" checked={contentFormat === 'docx'} onChange={() => setContentFormat('docx')} />
+              Word document (.docx)
+            </label>
+            <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
+              <input type="radio" name="contentFormat" checked={contentFormat === 'richtext'} onChange={() => setContentFormat('richtext')} />
+              Rich text
+            </label>
+          </fieldset>
+          {error && <InlineError>{error}</InlineError>}
+        </form>
+      </Sheet>
     </div>
   );
 }

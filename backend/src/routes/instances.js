@@ -37,7 +37,7 @@ const { buildInstanceEditConfig } = require('../services/documentEditingService'
 const { listInstanceVersions, compareInstanceVersions } = require('../services/documentDiffService');
 const { stageApplies } = require('../utils/stageConditions');
 const { translator, languageOf } = require('../i18n');
-const { signatureLimit } = require('../middleware/signatureLimit');
+const { passwordLimit } = require('../middleware/passwordLimit');
 const { listSignatures } = require('../services/signatureService');
 const { createCertificate } = require('../services/certificateService');
 
@@ -263,7 +263,7 @@ router.get('/:id/current-content', async (req, res, next) => {
   }
 });
 
-router.post('/:id/forward', signatureLimit, async (req, res, next) => {
+router.post('/:id/forward', passwordLimit((req) => req.body?.signature), async (req, res, next) => {
   try {
     const { comment, expectedStageOrder, expectedVersionNumber, signature } = req.body;
     const signing = signature ? { password: signature.password, image: signature.image, origin: { ip: req.ip, userAgent: req.get('user-agent') } } : null;

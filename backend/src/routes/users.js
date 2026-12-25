@@ -5,6 +5,7 @@ const { listVisibleUsers } = require('../services/visibilityService');
 const { getOwnProfile, updateOwnProfile } = require('../services/userService');
 const { getOwnSignature, saveOwnSignature, removeOwnSignature } = require('../services/signatureService');
 const { listOwnCovers, createCover, endCover } = require('../services/leaveCoverService');
+const { passwordLimit } = require('../middleware/passwordLimit');
 
 const router = express.Router();
 
@@ -26,15 +27,17 @@ router.get('/me', async (req, res, next) => {
   }
 });
 
-router.patch('/me', async (req, res, next) => {
+router.patch('/me', passwordLimit((req) => req.body?.newPassword !== undefined), async (req, res, next) => {
   try {
     const user = await updateOwnProfile(req.user.tenantId, req.user.userId, {
       fullName: req.body.fullName,
       newPassword: req.body.newPassword,
+      currentPassword: req.body.currentPassword,
       language: req.body.language,
     });
     res.status(200).json(user);
   } catch (err) {
+    res.locals.isWrongPassword = err.isWrongPassword === true;
     next(err);
   }
 });

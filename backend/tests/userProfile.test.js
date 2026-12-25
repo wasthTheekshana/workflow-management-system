@@ -43,7 +43,7 @@ describe('PATCH /users/me', () => {
     const response = await request(app)
       .patch('/users/me')
       .set('Authorization', `Bearer ${token}`)
-      .send({ newPassword: 'short' });
+      .send({ newPassword: 'short', currentPassword: 'OriginalPassword1' });
     expect(response.status).toBe(400);
   });
 
@@ -59,11 +59,25 @@ describe('PATCH /users/me', () => {
     expect(row.full_name).toBe('Updated Name');
   });
 
+  it('changes nothing without the right current password', async () => {
+    for (const currentPassword of [undefined, 'NotMyPassword1', { a: 1 }]) {
+      const response = await request(app)
+        .patch('/users/me')
+        .set('Authorization', `Bearer ${token}`)
+        .send({ fullName: 'Somebody Else', newPassword: 'BrandNewPassword2', currentPassword });
+      expect(response.status).toBe(400);
+      expect(response.body.error).toBe('The password is not correct');
+    }
+    const row = await db('users').where({ id: USER_ID }).first();
+    expect(row.full_name).toBe('Updated Name');
+    expect(await bcrypt.compare('OriginalPassword1', row.password_hash)).toBe(true);
+  });
+
   it('updates newPassword only, and the new password logs in', async () => {
     const response = await request(app)
       .patch('/users/me')
       .set('Authorization', `Bearer ${token}`)
-      .send({ newPassword: 'BrandNewPassword2' });
+      .send({ newPassword: 'BrandNewPassword2', currentPassword: 'OriginalPassword1' });
     expect(response.status).toBe(200);
 
     const loginResponse = await request(app)
@@ -76,7 +90,7 @@ describe('PATCH /users/me', () => {
     const response = await request(app)
       .patch('/users/me')
       .set('Authorization', `Bearer ${token}`)
-      .send({ fullName: 'Both Fields Name', newPassword: 'AnotherPassword3' });
+      .send({ fullName: 'Both Fields Name', newPassword: 'AnotherPassword3', currentPassword: 'BrandNewPassword2' });
     expect(response.status).toBe(200);
     expect(response.body.full_name).toBe('Both Fields Name');
 
@@ -107,7 +121,7 @@ describe('PATCH /users/me', () => {
     const response = await request(app)
       .patch('/users/me')
       .set('Authorization', `Bearer ${token}`)
-      .send({ newPassword: 'NewPasswordAfterInvalidation9' });
+      .send({ newPassword: 'NewPasswordAfterInvalidation9', currentPassword: 'AnotherPassword3' });
     expect(response.status).toBe(200);
 
     // Verify the token has been deleted

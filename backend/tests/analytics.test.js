@@ -241,6 +241,7 @@ describe('Operational Bottleneck & Cycle Time Analytics (GET /admin/analytics)',
     await db('template_files').whereIn('tenant_id', [TENANT_A, TENANT_B]).del();
     await db('users').whereIn('tenant_id', [TENANT_A, TENANT_B]).del();
     await db('tenants').whereIn('id', [TENANT_A, TENANT_B]).del();
+    await db.destroy();
   });
 });
 

@@ -154,6 +154,7 @@ describe('In-App Notification Center (/notifications)', () => {
     await db('notifications').whereIn('tenant_id', [TENANT_A, TENANT_B]).del();
     await db('users').whereIn('tenant_id', [TENANT_A, TENANT_B]).del();
     await db('tenants').whereIn('id', [TENANT_A, TENANT_B]).del();
+    await db.destroy();
   });
 });
 

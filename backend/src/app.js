@@ -13,6 +13,7 @@ const adminInstancesRouter = require('./routes/admin/instances');
 const adminUsersRouter = require('./routes/admin/users');
 const adminRolesRouter = require('./routes/admin/roles');
 const adminLeaveRouter = require('./routes/admin/leave');
+const adminWorkingHoursRouter = require('./routes/admin/workingHours');
 const adminGroupsRouter = require('./routes/admin/groups');
 const adminAnalyticsRouter = require('./routes/admin/analytics');
 const documentTypesPublicRouter = require('./routes/documentTypes');
@@ -20,6 +21,7 @@ const filesRouter = require('./routes/files');
 const filesCallbackRouter = require('./routes/filesCallback');
 const usersRouter = require('./routes/users');
 const groupsRouter = require('./routes/groups');
+const workingHoursRouter = require('./routes/workingHours');
 const notificationsRouter = require('./routes/notifications');
 const errorHandler = require('./middleware/errorHandler');
 
@@ -58,12 +60,14 @@ app.use('/admin/instances', adminInstancesRouter);
 app.use('/admin/users', adminUsersRouter);
 app.use('/admin/roles', adminRolesRouter);
 app.use('/admin/leave', adminLeaveRouter);
+app.use('/admin/working-hours', adminWorkingHoursRouter);
 app.use('/admin/groups', adminGroupsRouter);
 app.use('/admin/analytics', adminAnalyticsRouter);
 app.use('/files', filesRouter);
 app.use('/files/callback', filesCallbackRouter);
 app.use('/users', usersRouter);
 app.use('/groups', groupsRouter);
+app.use('/working-hours', workingHoursRouter);
 app.use('/notifications', notificationsRouter);
 
 app.use((req, res) => {

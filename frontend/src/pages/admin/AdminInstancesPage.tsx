@@ -5,9 +5,12 @@ import { listAdminInstances, reassignInstance, cancelInstance, AdminInstanceList
 import { listDocumentTypes } from '../../api/documentTypes';
 import { listUsers } from '../../api/users';
 import { ApiError } from '../../api/client';
+import { useWorkingHours } from '../../api/workingHours';
+import { formatLimit } from '../../utils/workingHours';
 import { getSlaBadgeInfo } from '../../utils/sla';
 
 export function AdminInstancesPage() {
+  const { data: workingHours } = useWorkingHours();
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [docTypeFilter, setDocTypeFilter] = useState<string>('');
@@ -281,7 +284,7 @@ export function AdminInstancesPage() {
                               )}
                               {inst.currentStage.sla_hours && (
                                 <span className="inline-flex items-center rounded bg-gray-100 px-1.5 py-0.5 text-[10px] text-gray-600">
-                                  SLA: {inst.currentStage.sla_hours}h
+                                  SLA: {formatLimit(inst.currentStage.sla_hours, workingHours)}
                                 </span>
                               )}
                             </div>

@@ -3,9 +3,12 @@ const AppError = require('../utils/AppError');
 const { listActiveDelegates } = require('./actingIdentityService');
 
 // Sweden writes dates as 2030-01-31 09:00, which nobody can misread.
+function formatMoment(moment, timeZone) {
+  return new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone }).format(moment);
+}
+
 function formatPeriod(startsAt, endsAt, timeZone) {
-  const format = new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone });
-  return `from ${format.format(startsAt)} to ${format.format(endsAt)} (${timeZone})`;
+  return `from ${formatMoment(startsAt, timeZone)} to ${formatMoment(endsAt, timeZone)} (${timeZone})`;
 }
 
 const MAX_SUBJECT_LENGTH = 255;
@@ -36,9 +39,9 @@ const TEMPLATES = {
     subject: `You've been assigned: ${documentTypeName} — ${stageName}`,
     body: `An admin has assigned you to act on "${documentTypeName}" at the "${stageName}" stage.`,
   }),
-  due_soon: ({ ticket, documentTypeName, stageName, timeLeft }) => ({
+  due_soon: ({ ticket, documentTypeName, stageName, due }) => ({
     subject: `Due soon: ${documentTypeName} — ${stageName}`,
-    body: `"${documentTypeName}" (${ticket}) is waiting for you at the "${stageName}" stage and is due in about ${timeLeft}.`,
+    body: `"${documentTypeName}" (${ticket}) is waiting for you at the "${stageName}" stage and is due ${due}.`,
   }),
   overdue: ({ ticket, documentTypeName, stageName }) => ({
     subject: `Overdue: ${documentTypeName} — ${stageName}`,
@@ -337,5 +340,6 @@ module.exports = {
   getUnreadCountForUser,
   markNotificationAsRead,
   markAllNotificationsAsRead,
+  formatMoment,
   TEMPLATES,
 };

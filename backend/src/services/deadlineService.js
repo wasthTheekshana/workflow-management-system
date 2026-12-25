@@ -1,16 +1,14 @@
 const db = require('../config/db');
 const { getInstanceDetail } = require('./workflowInstanceService');
 const { listActiveDelegates } = require('./actingIdentityService');
-const { notifyWaiting, notifyUser } = require('./notificationService');
+const { getWorkingHours } = require('./workingHoursService');
+const { notifyWaiting, notifyUser, formatMoment } = require('./notificationService');
 
 const BATCH_SIZE = 100;
 
-// A reminder is due once a quarter of the time is left, at most a day before
-// the deadline. Each notice is sent once per deadline.
-const NEEDS_REMINDER = `
-  stage_due_at > now()
-  AND now() >= stage_due_at - LEAST((stage_due_at - stage_entered_at) * 0.25, interval '24 hours')
-  AND reminder_sent_for IS DISTINCT FROM stage_due_at`;
+// Each notice is sent once per deadline.
+const NEEDS_REMINDER =
+  'stage_due_at > now() AND stage_remind_at <= now() AND reminder_sent_for IS DISTINCT FROM stage_due_at';
 const NEEDS_OVERDUE_NOTICE = 'stage_due_at <= now() AND overdue_sent_for IS DISTINCT FROM stage_due_at';
 
 function needingNotice(conn) {
@@ -44,12 +42,15 @@ function sendNotice({ id, tenant_id: tenantId }) {
     if (!due) return;
 
     const { instance, documentType, stage } = await getInstanceDetail(tenantId, id, trx);
+    const { enabled: hasWorkingHours, timeZone } = await getWorkingHours(tenantId, trx);
     const timeLeft = due.stage_due_at.getTime() - Date.now();
     const context = {
       documentTypeName: documentType.name,
       stageName: stage.name,
       ticket: `WF-${String(instance.ticket_number).padStart(6, '0')}`,
-      timeLeft: inHours(timeLeft),
+      // Hours left would include nights and days off, so companies with
+      // working hours are given the date.
+      due: hasWorkingHours ? `on ${formatMoment(due.stage_due_at, timeZone)} (${timeZone})` : `in about ${inHours(timeLeft)}`,
     };
     const markSent = (column) =>
       trx('workflow_instances').where({ tenant_id: tenantId, id }).update({ [column]: trx.ref('stage_due_at') });

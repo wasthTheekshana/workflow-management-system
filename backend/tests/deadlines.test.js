@@ -49,7 +49,11 @@ async function setTimeLeft(id, left, total = 40) {
   const due = new Date(Date.now() + left * HOUR);
   await db('workflow_instances')
     .where({ id })
-    .update({ stage_due_at: due, stage_entered_at: new Date(due.getTime() - total * HOUR) });
+    .update({
+      stage_due_at: due,
+      stage_entered_at: new Date(due.getTime() - total * HOUR),
+      stage_remind_at: new Date(due.getTime() - Math.min(total / 4, 24) * HOUR),
+    });
 }
 
 async function setLeave(away, delegate) {

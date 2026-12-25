@@ -1,5 +1,7 @@
 import { VisibleUser } from '../api/users';
 import { VisibleGroup } from '../api/groups';
+import { useWorkingHours } from '../api/workingHours';
+import { describeInWorkingDays } from '../utils/workingHours';
 
 export interface StageRow {
   name: string;
@@ -32,6 +34,7 @@ export function StageBuilder({
   onAddRow,
   onRemoveRow,
 }: StageBuilderProps) {
+  const { data: workingHours } = useWorkingHours();
   return (
     <div className="space-y-3 rounded border border-gray-200 bg-gray-50 p-3">
       <p className="text-sm font-medium text-gray-700">Build the approval steps</p>
@@ -118,6 +121,11 @@ export function StageBuilder({
               placeholder="e.g. 24"
               className="mt-1 w-full rounded border border-gray-300 px-2 py-1 text-sm"
             />
+            {workingHours?.enabled && row.slaHours && (
+              <span className="text-gray-500">
+                Only working hours count, so this is {describeInWorkingDays(row.slaHours, workingHours.days)}.
+              </span>
+            )}
           </label>
           {stageRows.length > 1 && (
             <button

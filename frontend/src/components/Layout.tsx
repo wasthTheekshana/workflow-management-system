@@ -45,6 +45,9 @@ export function Layout() {
               <NavLink to="/admin/leave" className={linkClass}>
                 Leave
               </NavLink>
+              <NavLink to="/admin/working-hours" className={linkClass}>
+                Working Hours
+              </NavLink>
               <NavLink to="/admin/analytics" className={linkClass}>
                 Analytics
               </NavLink>

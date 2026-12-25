@@ -15,11 +15,16 @@ interface RichTextPanelProps {
 interface DocumentPanelProps {
   format: ContentFormat;
   title: string;
+  // Left out until the text has loaded: saving an editor that never received
+  // it would replace the document with an empty one.
   richText?: RichTextPanelProps;
+  richTextError?: string;
   docxQueryKey?: unknown[];
   fetchDocxConfig?: () => Promise<OnlyOfficeConfig>;
   docxEnabled?: boolean;
   onError?: (message: string) => void;
+  onUnsentEditsChange?: (hasUnsentEdits: boolean) => void;
+  lockedMessage?: string;
 }
 
 function PanelMessage({ tone, children }: { tone: 'muted' | 'error'; children: string }) {
@@ -38,20 +43,27 @@ export function DocumentPanel({
   format,
   title,
   richText,
+  richTextError,
   docxQueryKey,
   fetchDocxConfig,
   docxEnabled = true,
   onError,
+  onUnsentEditsChange,
+  lockedMessage,
 }: DocumentPanelProps) {
   const isDocx = format === 'docx';
   const {
     data: config,
     error,
-    isLoading,
+    isPending,
   } = useQuery({
     queryKey: docxQueryKey ?? ['docxEditConfig', title],
     queryFn: fetchDocxConfig,
     enabled: isDocx && docxEnabled && Boolean(fetchDocxConfig),
+    // A new version changes the document key, which reloads the editor. That
+    // must follow a user's action, not happen because the window got focus.
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
   });
 
   useEffect(() => {
@@ -61,7 +73,8 @@ export function DocumentPanel({
   }, [isDocx, error, onError]);
 
   if (format === 'richtext') {
-    if (!richText) return null;
+    if (richTextError) return <PanelMessage tone="error">{richTextError}</PanelMessage>;
+    if (!richText) return <PanelMessage tone="muted">Loading the document…</PanelMessage>;
     return (
       <div className="overflow-x-auto">
         <RichTextEditor
@@ -79,7 +92,7 @@ export function DocumentPanel({
     return <PanelMessage tone="muted">Upload a file to open the document editor.</PanelMessage>;
   }
 
-  if (isLoading) {
+  if (isPending) {
     return <PanelMessage tone="muted">Loading editor...</PanelMessage>;
   }
 
@@ -89,7 +102,12 @@ export function DocumentPanel({
 
   return (
     <div className="h-[75vh] min-h-[28rem] overflow-x-auto">
-      <OnlineEditor config={config} onError={onError ?? (() => {})} />
+      <OnlineEditor
+        config={config}
+        onError={onError ?? (() => {})}
+        onUnsentEditsChange={onUnsentEditsChange}
+        lockedMessage={lockedMessage}
+      />
     </div>
   );
 }

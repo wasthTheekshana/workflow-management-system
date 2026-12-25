@@ -52,7 +52,7 @@ export function Tabs({ tabs, active, onChange, idPrefix }: TabsProps) {
   }
 
   return (
-    <div role="tablist" onKeyDown={handleKeyDown} className="mb-4 flex gap-1 overflow-x-auto border-b border-rule">
+    <div role="tablist" onKeyDown={handleKeyDown} className="mb-4 flex gap-1 overflow-x-auto overflow-y-hidden border-b border-rule">
       {tabs.map((tab) => {
         const selected = tab.id === active;
         return (

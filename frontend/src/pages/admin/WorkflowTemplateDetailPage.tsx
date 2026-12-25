@@ -10,6 +10,8 @@ import {
 import { listUsers } from '../../api/users';
 import { listRoles } from '../../api/roles';
 import { listGroups } from '../../api/groups';
+import { useWorkingHours } from '../../api/workingHours';
+import { describeInWorkingDays, formatLimit } from '../../utils/workingHours';
 import { ApiError } from '../../api/client';
 import { Badge, Button, EmptyState, Field, InlineError, Input, LinkButton, PageHeader, Panel, Select, Spinner } from '../../components/ui';
 
@@ -18,6 +20,7 @@ const ALL_ACTIONS = ['forward', 'send_back', 'reject'] as const;
 export function WorkflowTemplateDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
+  const { data: workingHours } = useWorkingHours();
 
   const { data: workflowTemplate, isLoading } = useQuery({
     queryKey: ['workflowTemplate', id],
@@ -37,6 +40,7 @@ export function WorkflowTemplateDetailPage() {
   const [assigneeGroupId, setAssigneeGroupId] = useState('');
   const [assigneeGroupLevel, setAssigneeGroupLevel] = useState<number | ''>('');
   const [slaHours, setSlaHours] = useState<number | ''>('');
+  const [escalationUserId, setEscalationUserId] = useState('');
   const [consensusType, setConsensusType] = useState<'single' | 'all' | 'any'>('single');
   const [allowedActions, setAllowedActions] = useState<string[]>([...ALL_ACTIONS]);
   const [error, setError] = useState<string | null>(null);
@@ -50,6 +54,7 @@ export function WorkflowTemplateDetailPage() {
     setAssigneeGroupId('');
     setAssigneeGroupLevel('');
     setSlaHours('');
+    setEscalationUserId('');
     setConsensusType('single');
     setAllowedActions([...ALL_ACTIONS]);
   }
@@ -66,6 +71,7 @@ export function WorkflowTemplateDetailPage() {
         assigneeGroupLevel: assigneeType === 'group' && assigneeGroupLevel ? Number(assigneeGroupLevel) : null,
         allowedActions,
         slaHours: slaHours ? Number(slaHours) : null,
+        escalationUserId: slaHours ? escalationUserId || null : null,
         consensusType,
       }),
     onSuccess: () => {
@@ -87,6 +93,7 @@ export function WorkflowTemplateDetailPage() {
         assigneeGroupLevel: assigneeType === 'group' && assigneeGroupLevel ? Number(assigneeGroupLevel) : null,
         allowedActions,
         slaHours: slaHours ? Number(slaHours) : null,
+        escalationUserId: slaHours ? escalationUserId || null : null,
         consensusType,
       }),
     onSuccess: () => {
@@ -122,8 +129,16 @@ export function WorkflowTemplateDetailPage() {
     setAssigneeGroupId(stage.assignee_group_id ?? '');
     setAssigneeGroupLevel(stage.assignee_group_level ?? '');
     setSlaHours(stage.sla_hours ?? '');
+    // Someone deactivated since can no longer be chosen.
+    const canTell = users?.some((user) => user.id === stage.escalation_user_id && user.is_active);
+    setEscalationUserId(canTell ? stage.escalation_user_id! : '');
     setConsensusType(stage.consensus_type ?? 'single');
     setAllowedActions(stage.allowed_actions);
+  }
+
+  function escalationLabel(stage: WorkflowStage): string {
+    const user = users?.find((u) => u.id === stage.escalation_user_id);
+    return user?.is_active ? user.full_name || user.email : 'administrators';
   }
 
   function assigneeLabel(stage: WorkflowStage): string {
@@ -162,6 +177,10 @@ export function WorkflowTemplateDetailPage() {
 
       <div className="space-y-5">
         <Panel title="Stages" padded={false}>
+          <p className="border-b border-rule px-4 py-3 text-muted">
+            Changes apply to documents started from now on. Documents already running keep the stages they started with; use
+            All instances to reassign one of those.
+          </p>
           {workflowTemplate.stages.length === 0 ? (
             <EmptyState title="No stages configured yet" />
           ) : (
@@ -182,7 +201,9 @@ export function WorkflowTemplateDetailPage() {
                       {stage.consensus_type === 'all' && <Badge tone="consensus">AND Consensus (All Approvers)</Badge>}
                       {stage.consensus_type === 'any' && <Badge tone="consensus">OR Consensus (Any Approver)</Badge>}
                       {stage.sla_hours ? (
-                        <Badge tone="progress">SLA: {stage.sla_hours}h</Badge>
+                        <Badge tone="progress">
+                          SLA: {formatLimit(stage.sla_hours, workingHours)}, then tell {escalationLabel(stage)}
+                        </Badge>
                       ) : (
                         <Badge tone="neutral">No SLA</Badge>
                       )}
@@ -246,7 +267,7 @@ export function WorkflowTemplateDetailPage() {
               <Field label="User">
                 <Select required value={assigneeUserId} onChange={(e) => setAssigneeUserId(e.target.value)}>
                   <option value="">Select a user</option>
-                  {users?.map((user) => (
+                  {users?.filter((user) => user.is_active).map((user) => (
                     <option key={user.id} value={user.id}>
                       {user.full_name ? `${user.full_name} (${user.email})` : user.email}
                     </option>
@@ -294,7 +315,11 @@ export function WorkflowTemplateDetailPage() {
 
             <Field
               label="SLA Target in Hours (optional)"
-              hint="Expected turnaround time for this stage before it is marked overdue."
+              hint={`Expected turnaround time for this stage before it is marked overdue. Whoever has to act is reminded when a quarter of the time is left, at most 24 hours of it.${
+                workingHours?.enabled
+                  ? ` Only working hours count${slaHours ? `, so this is ${describeInWorkingDays(slaHours, workingHours.days)}` : ''}.`
+                  : ' Nights and weekends count too, unless you turn on Working hours.'
+              }`}
             >
               <Input
                 type="number"
@@ -304,6 +329,22 @@ export function WorkflowTemplateDetailPage() {
                 placeholder="e.g. 24 (leave blank for no SLA)"
               />
             </Field>
+
+            {slaHours !== '' && (
+              <Field
+                label="If it is overdue, tell"
+                hint="This person can open the document while it is late. If they are on leave or are the one who is late, administrators are told instead."
+              >
+                <Select value={escalationUserId} onChange={(e) => setEscalationUserId(e.target.value)}>
+                  <option value="">Administrators</option>
+                  {users?.filter((user) => user.is_active).map((user) => (
+                    <option key={user.id} value={user.id}>
+                      {user.full_name ? `${user.full_name} (${user.email})` : user.email}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
 
             <Field
               label="Consensus Policy"

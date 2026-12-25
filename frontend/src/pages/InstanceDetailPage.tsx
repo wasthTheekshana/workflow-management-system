@@ -29,6 +29,8 @@ import {
   listAttachments,
   uploadAttachment,
 } from '../api/attachments';
+import { useWorkingHours } from '../api/workingHours';
+import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
 import { DocumentPanel } from '../components/DocumentPanel';
 import { DocumentDiffViewer } from '../components/DocumentDiffViewer';
@@ -77,6 +79,7 @@ export function InstanceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { decoded } = useAuth();
   const queryClient = useQueryClient();
+  const { data: workingHours } = useWorkingHours();
   const [comment, setComment] = useState('');
   const [commentBody, setCommentBody] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -89,13 +92,20 @@ export function InstanceDetailPage() {
   const [tab, setTab] = useState<'document' | 'activity' | 'files'>('document');
   const [confirmReject, setConfirmReject] = useState(false);
   const [attachmentToDelete, setAttachmentToDelete] = useState<InstanceAttachment | null>(null);
+  const [hasUnsentEdits, setHasUnsentEdits] = useState(false);
 
-  const { data: detail, isLoading } = useQuery({
+  const {
+    data: detail,
+    isLoading,
+    error: detailError,
+  } = useQuery({
     queryKey: ['instance', id],
     queryFn: () => getInstance(id!),
     enabled: Boolean(id),
+    // A refusal (403/404) will not change on retry; show it straight away.
+    retry: (failureCount, err) => !(err instanceof ApiError) && failureCount < 3,
   });
-  const { data: history } = useQuery({
+  const { data: history, isLoading: isHistoryLoading } = useQuery({
     queryKey: ['instanceHistory', id],
     queryFn: () => getInstanceHistory(id!),
     enabled: Boolean(id),
@@ -107,7 +117,7 @@ export function InstanceDetailPage() {
     retry: false,
   });
   const isRichText = detail?.contentFormat === 'richtext';
-  const { data: currentContent } = useQuery({
+  const { data: currentContent, error: contentError } = useQuery({
     queryKey: ['instanceContent', id],
     queryFn: () => getCurrentContent(id!),
     enabled: Boolean(id) && isRichText,
@@ -118,17 +128,31 @@ export function InstanceDetailPage() {
     enabled: Boolean(id),
   });
 
+  // Returned from onSuccess, so an action counts as pending until the page
+  // shows its result and nobody can act on, or type into, the old state.
   function invalidateAll() {
-    queryClient.invalidateQueries({ queryKey: ['instance', id] });
-    queryClient.invalidateQueries({ queryKey: ['instanceHistory', id] });
-    queryClient.invalidateQueries({ queryKey: ['instanceContent', id] });
-    queryClient.invalidateQueries({ queryKey: ['instanceComments', id] });
-    queryClient.invalidateQueries({ queryKey: ['instanceAttachments', id] });
-    queryClient.invalidateQueries({ queryKey: ['myTasks'] });
+    return Promise.all(
+      [
+        ['instance', id],
+        ['instanceHistory', id],
+        ['instanceContent', id],
+        ['instanceEditConfig', id],
+        ['instanceComments', id],
+        ['instanceAttachments', id],
+        ['myTasks'],
+      ].map((queryKey) => queryClient.invalidateQueries({ queryKey })),
+    );
+  }
+
+  const latestVersionNumber = history && Math.max(0, ...history.versions.map((version) => version.version_number));
+  function seenState() {
+    return { expectedStageOrder: detail!.current_stage_order, expectedVersionNumber: latestVersionNumber };
   }
 
   function onError(err: unknown, fallback: string) {
     setError(err instanceof ApiError ? err.message : fallback);
+    // Even a refused action may have stored open online edits as a new version.
+    invalidateAll();
   }
 
   const claimMutation = useMutation({
@@ -156,10 +180,10 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Upload failed'),
   });
   const forwardMutation = useMutation({
-    mutationFn: () => forwardInstance(id!, comment || undefined),
+    mutationFn: () => forwardInstance(id!, seenState(), comment || undefined),
     onSuccess: () => {
       setComment('');
-      invalidateAll();
+      return invalidateAll();
     },
     onError: (err) => onError(err, 'Failed to forward'),
   });
@@ -167,6 +191,7 @@ export function InstanceDetailPage() {
     mutationFn: () =>
       sendBackInstance(
         id!,
+        seenState(),
         sendBackComment.trim() || undefined,
         targetStageOrder !== null ? targetStageOrder : undefined
       ),
@@ -174,15 +199,15 @@ export function InstanceDetailPage() {
       setIsSendBackModalOpen(false);
       setSendBackComment('');
       setComment('');
-      invalidateAll();
+      return invalidateAll();
     },
     onError: (err) => onError(err, 'Failed to send back'),
   });
   const rejectMutation = useMutation({
-    mutationFn: () => rejectInstance(id!, comment || undefined),
+    mutationFn: () => rejectInstance(id!, seenState(), comment || undefined),
     onSuccess: () => {
       setComment('');
-      invalidateAll();
+      return invalidateAll();
     },
     onError: (err) => onError(err, 'Failed to reject'),
   });
@@ -253,16 +278,32 @@ export function InstanceDetailPage() {
   }
 
   if (isLoading) return <Spinner />;
-  if (!detail) return <InlineError>Instance not found.</InlineError>;
+  if (!detail) {
+    return (
+      <InlineError>
+        {detailError instanceof ApiError && detailError.status === 403
+          ? 'You do not have access to this document. Only its submitter, its approvers and administrators can open it.'
+          : detailError instanceof ApiError && detailError.status === 404
+            ? 'Document not found.'
+            : 'The document could not be loaded. Refresh the page to try again.'}
+      </InlineError>
+    );
+  }
 
   const instance = detail;
   const currentStage = detail.currentStage;
   const userId = decoded?.userId ?? '';
+  // While covering for a colleague on leave, their assignment and claims apply.
+  const actingId = detail.actingFor?.id ?? userId;
   const stageApprovals = detail.stageApprovals;
   const isConsensusStage = currentStage?.consensus_type === 'all' || currentStage?.consensus_type === 'any';
-  const myApproval = stageApprovals?.eligibleApprovers?.find((ea) => ea.id === userId);
+  const myApproval = stageApprovals?.eligibleApprovers?.find((ea) => ea.id === actingId);
   const isEligibleApprover = Boolean(myApproval || decoded?.isAdmin);
   const hasAlreadyApproved = Boolean(myApproval?.hasApproved);
+
+  const isDeciding =
+    forwardMutation.isPending || sendBackMutation.isPending || rejectMutation.isPending || unclaimMutation.isPending;
+  const cannotDecideYet = isDeciding || hasUnsentEdits;
 
   const canClaim =
     instance.status === 'in_progress' &&
@@ -274,7 +315,7 @@ export function InstanceDetailPage() {
     (currentStage.assignee_type === 'role' || currentStage.assignee_type === 'group') &&
     currentStage.consensus_type !== 'all' &&
     !!instance.claimed_by &&
-    (instance.claimed_by === userId || decoded?.isAdmin);
+    (instance.claimed_by === actingId || decoded?.isAdmin);
   const canCancel =
     instance.status === 'in_progress' &&
     (instance.created_by === userId || !!decoded?.isAdmin);
@@ -286,7 +327,7 @@ export function InstanceDetailPage() {
     instance.status === 'in_progress' &&
     (isConsensusStage
       ? isEligibleApprover && !hasAlreadyApproved
-      : canActLocally(currentStage, instance, userId));
+      : canActLocally(currentStage, instance, actingId));
 
   const allStages = detail.workflowStages || history?.workflowStages || [];
   const previousStages = allStages.filter((s) => s.stage_order < (instance.current_stage_order ?? 1));
@@ -343,6 +384,13 @@ export function InstanceDetailPage() {
         }
       />
 
+      {detail.actingFor && (
+        <p className="mb-4 rounded-control bg-status-due-bg px-3 py-2 text-status-due">
+          {detail.actingFor.full_name || detail.actingFor.email} is on leave. You are covering, and the history will show that
+          you acted for them.
+        </p>
+      )}
+
       {error && (
         <div className="mb-4">
           <InlineError>{error}</InlineError>
@@ -376,7 +424,7 @@ export function InstanceDetailPage() {
                   >
                     Download current file
                   </Button>
-                  <Button type="button" variant="secondary" onClick={invalidateAll}>
+                  <Button type="button" variant="secondary" onClick={() => invalidateAll()}>
                     Refresh status
                   </Button>
                 </>
@@ -409,9 +457,9 @@ export function InstanceDetailPage() {
           </div>
 
           {hasDecisionButtons && (
-          <DecisionBar>
+          <DecisionBar note={hasUnsentEdits && !isDeciding ? 'Saving your edits… you can decide in a moment.' : undefined}>
             {showForward && (
-              <Button type="button" onClick={() => forwardMutation.mutate()} disabled={forwardMutation.isPending}>
+              <Button type="button" onClick={() => forwardMutation.mutate()} disabled={cannotDecideYet}>
                 {isConsensusStage ? 'Approve Stage' : 'Forward'}
               </Button>
             )}
@@ -434,7 +482,7 @@ export function InstanceDetailPage() {
                   setSendBackComment(comment);
                   setIsSendBackModalOpen(true);
                 }}
-                disabled={sendBackMutation.isPending}
+                disabled={cannotDecideYet}
               >
                 Send Back
               </Button>
@@ -444,7 +492,7 @@ export function InstanceDetailPage() {
                 type="button"
                 variant="secondary"
                 onClick={() => unclaimMutation.mutate()}
-                disabled={unclaimMutation.isPending}
+                disabled={cannotDecideYet}
               >
                 Release / Unclaim
               </Button>
@@ -454,7 +502,7 @@ export function InstanceDetailPage() {
                 type="button"
                 variant="danger"
                 onClick={() => setConfirmReject(true)}
-                disabled={rejectMutation.isPending}
+                disabled={cannotDecideYet}
               >
                 Reject
               </Button>
@@ -480,18 +528,30 @@ export function InstanceDetailPage() {
                 format={detail.contentFormat}
                 title={history?.documentType.name ?? 'Instance'}
                 richText={
-                  isRichText
+                  currentContent
                     ? {
-                        content: currentContent?.content ?? '',
+                        content: currentContent.content,
                         editable: isMine,
                         saving: saveContentMutation.isPending,
                         onSave: isMine ? (content) => saveContentMutation.mutate(content) : undefined,
                       }
                     : undefined
                 }
-                docxQueryKey={['instanceEditConfig', id]}
-                fetchDocxConfig={() => getInstanceEditConfig(id!)}
+                richTextError={contentError ? 'Failed to load the document. Refresh the page to try again.' : undefined}
+                // Who may edit, or what they see, changes with each of these.
+                docxQueryKey={[
+                  'instanceEditConfig',
+                  id,
+                  instance.status,
+                  instance.stage_entered_at,
+                  instance.claimed_by,
+                  latestVersionNumber,
+                ]}
+                // The history says which version is the latest, so the editor waits for it.
+                fetchDocxConfig={isHistoryLoading ? undefined : () => getInstanceEditConfig(id!)}
                 onError={setError}
+                onUnsentEditsChange={setHasUnsentEdits}
+                lockedMessage={isDeciding ? 'Saving the document before your decision…' : undefined}
               />
             </div>
           </div>
@@ -527,7 +587,9 @@ export function InstanceDetailPage() {
               <Panel
                 title="Stage SLA Tracking"
                 actions={
-                  currentStage?.sla_hours ? <Badge tone="due">Target: {currentStage.sla_hours}h</Badge> : undefined
+                  currentStage?.sla_hours ? (
+                    <Badge tone="due">Target: {formatLimit(currentStage.sla_hours, workingHours)}</Badge>
+                  ) : undefined
                 }
               >
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
@@ -576,7 +638,7 @@ export function InstanceDetailPage() {
                       </div>
                       {approver.hasApproved ? (
                         <span className="text-xs font-semibold text-status-approved">
-                          Approved{' '}
+                          Approved{approver.actedByEmail ? ` by ${approver.actedByEmail}` : ''}{' '}
                           {approver.approvedAt
                             ? `(${new Date(approver.approvedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`
                             : ''}
@@ -628,7 +690,7 @@ export function InstanceDetailPage() {
               title={`Supporting Attachments ${attachments && attachments.length > 0 ? `(${attachments.length})` : ''}`}
               padded={false}
               actions={
-                instance.status === 'in_progress' ? (
+                instance.status === 'in_progress' && detail.canAddFiles ? (
                   <label className={`${buttonClass('secondary')} cursor-pointer`}>
                     + Add File
                     <input
@@ -735,7 +797,13 @@ export function InstanceDetailPage() {
                 emptyText="No actions recorded yet."
                 render={(action) => ({
                   action: action.action_type,
-                  at: new Date(action.created_at).toLocaleString(),
+                  at: [
+                    action.actor_name &&
+                      `${action.actor_name}${action.on_behalf_of_name ? ` on behalf of ${action.on_behalf_of_name}` : ''}`,
+                    new Date(action.created_at).toLocaleString(),
+                  ]
+                    .filter(Boolean)
+                    .join(' · '),
                   note: action.comment ? `"${action.comment}"` : null,
                 })}
               />

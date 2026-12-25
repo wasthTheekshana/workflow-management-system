@@ -19,7 +19,11 @@ import { DocumentTypesPage } from './pages/admin/DocumentTypesPage';
 import { AdminInstancesPage } from './pages/admin/AdminInstancesPage';
 import { GroupsPage } from './pages/admin/GroupsPage';
 import { GroupDetailPage } from './pages/admin/GroupDetailPage';
+import { RolesPage } from './pages/admin/RolesPage';
+import { RoleDetailPage } from './pages/admin/RoleDetailPage';
 import { UsersPage } from './pages/admin/UsersPage';
+import { LeavePage } from './pages/admin/LeavePage';
+import { WorkingHoursPage } from './pages/admin/WorkingHoursPage';
 import { AnalyticsPage } from './pages/admin/AnalyticsPage';
 
 const queryClient = new QueryClient();
@@ -48,7 +52,11 @@ function App() {
                   <Route path="/admin/instances" element={<AdminInstancesPage />} />
                   <Route path="/admin/groups" element={<GroupsPage />} />
                   <Route path="/admin/groups/:id" element={<GroupDetailPage />} />
+                  <Route path="/admin/roles" element={<RolesPage />} />
+                  <Route path="/admin/roles/:id" element={<RoleDetailPage />} />
                   <Route path="/admin/users" element={<UsersPage />} />
+                  <Route path="/admin/leave" element={<LeavePage />} />
+                  <Route path="/admin/working-hours" element={<WorkingHoursPage />} />
                   <Route path="/admin/analytics" element={<AnalyticsPage />} />
                 </Route>
               </Route>

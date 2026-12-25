@@ -1,6 +1,8 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { VisibleUser } from '../api/users';
 import { VisibleGroup } from '../api/groups';
+import { useWorkingHours } from '../api/workingHours';
+import { describeInWorkingDays } from '../utils/workingHours';
 import { Button, Field, Input, Select } from './ui';
 
 export interface StageRow {
@@ -34,6 +36,7 @@ export function StageBuilder({
   onAddRow,
   onRemoveRow,
 }: StageBuilderProps) {
+  const { data: workingHours } = useWorkingHours();
   // Index of the stage whose controls are expanded on phones (no stable ids exist, so index-keyed).
   const [openIndex, setOpenIndex] = useState<number | null>(null);
   const uid = useId();
@@ -215,7 +218,14 @@ export function StageBuilder({
                   </Select>
                 </Field>
               )}
-              <Field label="SLA Target in Hours (optional)">
+              <Field
+                label="SLA Target in Hours (optional)"
+                hint={
+                  workingHours?.enabled && row.slaHours
+                    ? `Only working hours count, so this is ${describeInWorkingDays(row.slaHours, workingHours.days)}.`
+                    : undefined
+                }
+              >
                 <Input
                   type="number"
                   min={1}

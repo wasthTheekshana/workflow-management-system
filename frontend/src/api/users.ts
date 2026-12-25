@@ -5,6 +5,7 @@ export interface AdminUser {
   email: string;
   full_name: string | null;
   is_admin: boolean;
+  is_active: boolean;
 }
 
 export function listUsers(): Promise<AdminUser[]> {
@@ -20,6 +21,10 @@ export interface CreateUserInput {
 
 export function createUser(input: CreateUserInput): Promise<AdminUser> {
   return apiFetch('/admin/users', { method: 'POST', body: JSON.stringify(input) });
+}
+
+export function setUserActive(id: string, isActive: boolean): Promise<AdminUser & { blockedInstanceCount: number }> {
+  return apiFetch(`/admin/users/${id}`, { method: 'PATCH', body: JSON.stringify({ isActive }) });
 }
 
 export interface VisibleUser {

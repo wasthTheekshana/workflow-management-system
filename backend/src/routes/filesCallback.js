@@ -5,12 +5,12 @@ const AppError = require('../utils/AppError');
 const { assertAllowedUpload } = require('../utils/fileValidation');
 const db = require('../config/db');
 const { saveTemplateFileVersionBuffer } = require('../services/templateFileService');
-const { saveInstanceVersionBuffer } = require('../services/workflowInstanceService');
+const { downloadSavedBuffer } = require('../services/documentServerClient');
+const { handleInstanceEditorEvent, MAX_EDITOR_SAVE_BYTES } = require('../services/onlineEditService');
 
 const router = express.Router();
 
 const SAVE_STATUSES = new Set([2, 6]);
-const MAX_EDITOR_SAVE_BYTES = 10 * 1024 * 1024;
 const CALLBACK_TOKEN_PURPOSE = 'onlyoffice-callback';
 
 function extractOnlyOfficeToken(req) {
@@ -34,7 +34,10 @@ function verifyOnlyOfficeRelay(req) {
     throw new AppError(403, 'Missing OnlyOffice callback token');
   }
   try {
-    return jwt.verify(token, config.onlyoffice.jwtSecret, { algorithms: ['HS256'] });
+    const signed = jwt.verify(token, config.onlyoffice.jwtSecret, { algorithms: ['HS256'] });
+    // In the Authorization header the message is nested under "payload"; in
+    // the body's own token it is not.
+    return signed.payload || signed;
   } catch (err) {
     throw new AppError(403, 'Invalid OnlyOffice callback token');
   }
@@ -67,52 +70,15 @@ function verifyCallbackAuthorization(req, expectedResourceType) {
   ) {
     throw new AppError(403, 'Callback authorization token does not match this resource');
   }
-  return { tenantId: payload.tenantId, actorUserId: payload.actorUserId };
+  return { tenantId: payload.tenantId, actorUserId: payload.actorUserId, visit: payload.visit };
 }
 
-function isTrustedDocumentServerHost(url) {
-  const config = validateEnv();
-  let parsed;
-  try {
-    parsed = new URL(url);
-  } catch (err) {
-    return false;
-  }
-  // Compare hostname only, not the full host:port — the Document Server may
-  // legitimately serve its saved-file URLs on a different internal port
-  // than the one the browser uses to reach it. This still blocks the actual
-  // SSRF target (an arbitrary attacker-chosen host), which is the property
-  // that matters.
-  const trustedHostnames = new Set([
-    new URL(config.onlyoffice.documentServerUrl).hostname,
-    new URL(config.onlyoffice.callbackBaseUrl).hostname,
-  ]);
-  return trustedHostnames.has(parsed.hostname);
-}
-
-async function downloadSavedBuffer(url) {
-  if (!isTrustedDocumentServerHost(url)) {
-    throw new AppError(400, 'Refusing to download from an untrusted host');
-  }
-  // Never follow a redirect blindly — a trusted host that 3xx's elsewhere
-  // (openly or via compromise) is exactly how a host allow-list gets
-  // bypassed to reach an internal service or a cloud metadata endpoint.
-  const response = await fetch(url, { redirect: 'manual' });
-  if (response.status >= 300 && response.status < 400) {
-    throw new AppError(502, 'Refusing to follow a redirect when downloading the saved document');
-  }
-  if (!response.ok) {
-    throw new AppError(502, 'Failed to download saved document from the editor');
-  }
-  const arrayBuffer = await response.arrayBuffer();
-  return Buffer.from(arrayBuffer);
-}
-
-async function assertActorBelongsToTenant(tenantId, actorUserId) {
+async function requireActor(tenantId, actorUserId) {
   const actor = await db('users').where({ tenant_id: tenantId, id: actorUserId }).first();
   if (!actor) {
     throw new AppError(400, 'actorUserId does not belong to this tenant');
   }
+  return actor;
 }
 
 router.post('/template-files/:id', async (req, res, next) => {
@@ -122,7 +88,7 @@ router.post('/template-files/:id', async (req, res, next) => {
     const { status, url } = relayPayload;
 
     if (SAVE_STATUSES.has(status)) {
-      await assertActorBelongsToTenant(tenantId, actorUserId);
+      await requireActor(tenantId, actorUserId);
       const buffer = await downloadSavedBuffer(url);
       assertAllowedUpload({ originalname: 'edited.docx', size: buffer.length, buffer }, ['docx'], MAX_EDITOR_SAVE_BYTES);
       await saveTemplateFileVersionBuffer(tenantId, req.params.id, actorUserId, buffer, 'docx');
@@ -137,16 +103,11 @@ router.post('/template-files/:id', async (req, res, next) => {
 router.post('/instances/:id', async (req, res, next) => {
   try {
     const relayPayload = verifyOnlyOfficeRelay(req);
-    const { tenantId, actorUserId } = verifyCallbackAuthorization(req, 'instances');
-    const { status, url } = relayPayload;
-
-    if (SAVE_STATUSES.has(status)) {
-      await assertActorBelongsToTenant(tenantId, actorUserId);
-      const buffer = await downloadSavedBuffer(url);
-      assertAllowedUpload({ originalname: 'edited.docx', size: buffer.length, buffer }, ['docx'], MAX_EDITOR_SAVE_BYTES);
-      await saveInstanceVersionBuffer(tenantId, req.params.id, actorUserId, buffer, 'docx');
-    }
-
+    const { tenantId, actorUserId, visit } = verifyCallbackAuthorization(req, 'instances');
+    const actor = await requireActor(tenantId, actorUserId);
+    await handleInstanceEditorEvent({ tenantId, instanceId: req.params.id, actor, visit }, relayPayload);
+    // Also the answer to a refused late edit: an error would only make the
+    // Document Server send the same file again.
     res.status(200).json({ error: 0 });
   } catch (err) {
     next(err);

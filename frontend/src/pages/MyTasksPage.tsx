@@ -2,10 +2,13 @@ import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getMyTasks, TaskListItem } from '../api/instances';
+import { useWorkingHours } from '../api/workingHours';
+import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
 import { Badge, EmptyState, InlineError, LinkButton, PageHeader, Spinner, Tabs, statusTone, tabPanelProps } from '../components/ui';
 
 function TaskCard({ task }: { task: TaskListItem }) {
+  const { data: workingHours } = useWorkingHours();
   const sla = getSlaBadgeInfo(task.stage_due_at, task.is_overdue, task.status);
   const edge = sla?.isOverdue ? 'border-l-status-overdue' : sla?.isApproaching ? 'border-l-status-due' : 'border-l-transparent';
   return (
@@ -24,8 +27,13 @@ function TaskCard({ task }: { task: TaskListItem }) {
         <Badge tone={statusTone(task.status)}>{task.status.replace(/_/g, ' ')}</Badge>
         {task.currentStage?.consensus_type === 'all' && <Badge tone="consensus">All must approve</Badge>}
         {task.currentStage?.consensus_type === 'any' && <Badge tone="consensus">Any can approve</Badge>}
+        {task.covering_for && (
+          <Badge tone="due">Covering for {task.covering_for.full_name || task.covering_for.email}</Badge>
+        )}
         {task.has_approved && <Badge tone="approved">You approved</Badge>}
-        {task.currentStage?.sla_hours ? <span className="ml-auto text-xs">Target {task.currentStage.sla_hours}h</span> : null}
+        {task.currentStage?.sla_hours ? (
+          <span className="ml-auto text-xs">Target {formatLimit(task.currentStage.sla_hours, workingHours)}</span>
+        ) : null}
       </div>
     </Link>
   );

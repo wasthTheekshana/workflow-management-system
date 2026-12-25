@@ -1,4 +1,6 @@
 const express = require('express');
+const path = require('path');
+const { sendStoredFile } = require('../services/fileStorageService');
 const db = require('../config/db');
 const { authenticate } = require('../middleware/auth');
 const { upload } = require('../config/multerUpload');
@@ -6,6 +8,7 @@ const {
   startInstance,
   startInstanceFromOwnDocument,
   getInstanceDetail,
+  findCoveredUser,
   claimInstance,
   unclaimInstance,
   addInstanceVersion,
@@ -26,6 +29,7 @@ const {
   getAttachmentFile,
   deleteAttachment,
 } = require('../services/attachmentService');
+const { assertCanAccessInstance, assertCanAddFiles, isParticipant } = require('../services/instanceAccessService');
 const { listMyTasks, getInstanceHistory } = require('../services/dashboardService');
 const { buildInstanceEditConfig } = require('../services/documentEditingService');
 const { listInstanceVersions, compareInstanceVersions } = require('../services/documentDiffService');
@@ -33,6 +37,17 @@ const { listInstanceVersions, compareInstanceVersions } = require('../services/d
 const router = express.Router();
 
 router.use(authenticate);
+
+// Runs before every route containing :id, including ones added later, so no
+// endpoint can forget to check that the caller may see this instance.
+router.param('id', async (req, res, next, instanceId) => {
+  try {
+    await assertCanAccessInstance(req.user.tenantId, req.user.userId, req.user.isAdmin, instanceId);
+    next();
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.get('/my-tasks', async (req, res, next) => {
   try {
@@ -109,6 +124,8 @@ router.get('/:id', async (req, res, next) => {
       contentFormat: documentType.content_format,
       workflowStages,
       stageApprovals,
+      actingFor: await findCoveredUser(req.user.tenantId, instance, stage, req.user.userId),
+      canAddFiles: await isParticipant(req.user.tenantId, instance, stage, req.user.userId, req.user.isAdmin),
     });
   } catch (err) {
     next(err);
@@ -175,8 +192,8 @@ router.post('/:id/versions', upload.single('file'), async (req, res, next) => {
 
 router.get('/:id/current-file', async (req, res, next) => {
   try {
-    const absolutePath = await getCurrentFilePath(req.user.tenantId, req.params.id);
-    res.download(absolutePath);
+    const storageKey = await getCurrentFilePath(req.user.tenantId, req.params.id);
+    await sendStoredFile(res, storageKey, path.basename(storageKey));
   } catch (err) {
     next(err);
   }
@@ -207,7 +224,7 @@ router.get('/:id/current-content', async (req, res, next) => {
 
 router.post('/:id/forward', async (req, res, next) => {
   try {
-    const instance = await forwardInstance(req.user.tenantId, req.user.userId, req.params.id, req.body.comment);
+    const instance = await forwardInstance(req.user.tenantId, req.user.userId, req.params.id, req.body.comment, req.body.expectedStageOrder, req.body.expectedVersionNumber);
     res.status(200).json(instance);
   } catch (err) {
     next(err);
@@ -222,6 +239,8 @@ router.post('/:id/send-back', async (req, res, next) => {
       req.params.id,
       req.body.comment,
       req.body.targetStageOrder,
+      req.body.expectedStageOrder,
+      req.body.expectedVersionNumber,
     );
     res.status(200).json(instance);
   } catch (err) {
@@ -231,7 +250,7 @@ router.post('/:id/send-back', async (req, res, next) => {
 
 router.post('/:id/reject', async (req, res, next) => {
   try {
-    const instance = await rejectInstance(req.user.tenantId, req.user.userId, req.params.id, req.body.comment);
+    const instance = await rejectInstance(req.user.tenantId, req.user.userId, req.params.id, req.body.comment, req.body.expectedStageOrder, req.body.expectedVersionNumber);
     res.status(200).json(instance);
   } catch (err) {
     next(err);
@@ -282,6 +301,7 @@ router.get('/:id/attachments', async (req, res, next) => {
 
 router.post('/:id/attachments', upload.single('file'), async (req, res, next) => {
   try {
+    await assertCanAddFiles(req.user.tenantId, req.user.userId, req.user.isAdmin, req.params.id);
     const attachment = await addAttachment(
       req.user.tenantId,
       req.user.userId,
@@ -296,12 +316,12 @@ router.post('/:id/attachments', upload.single('file'), async (req, res, next) =>
 
 router.get('/:id/attachments/:attachmentId/download', async (req, res, next) => {
   try {
-    const { attachment, absolutePath } = await getAttachmentFile(
+    const { attachment, storageKey } = await getAttachmentFile(
       req.user.tenantId,
       req.params.id,
       req.params.attachmentId,
     );
-    res.download(absolutePath, attachment.file_name);
+    await sendStoredFile(res, storageKey, attachment.file_name);
   } catch (err) {
     next(err);
   }

@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
+const { releaseClaimsAfterMembershipChange } = require('./workflowInstanceService');
 
 async function listGroups(tenantId) {
   const groups = await db('groups').where({ tenant_id: tenantId }).select('id', 'name').orderBy('name');
@@ -40,7 +41,7 @@ async function getGroupWithMembers(tenantId, groupId) {
   const members = await db('user_groups')
     .join('users', 'users.id', 'user_groups.user_id')
     .where({ 'user_groups.tenant_id': tenantId, 'user_groups.group_id': groupId })
-    .select('users.id', 'users.email', 'users.full_name', 'user_groups.level')
+    .select('users.id', 'users.email', 'users.full_name', 'users.is_active', 'user_groups.level')
     .orderBy(['user_groups.level', 'users.email']);
   return { ...group, members };
 }
@@ -78,14 +79,15 @@ async function deleteGroup(tenantId, groupId) {
         'workflow_stages.tenant_id': tenantId,
         'workflow_stages.assignee_group_id': groupId,
         'workflow_templates.is_adhoc': false,
+        'workflow_templates.source_template_id': null,
       })
       .first();
     if (stageUsingGroup) {
       throw new AppError(409, 'Group is assigned to one or more workflow stages and cannot be deleted');
     }
 
-    // Any remaining stage rows referencing this group belong to ad-hoc
-    // templates, but that template's one-off instance could still be
+    // Any remaining stage rows referencing this group belong to ad-hoc or
+    // frozen (edited since) templates, but an instance using one could still be
     // in_progress — deleting the group would silently strand it (the
     // stage becomes unclaimable once its assignee_group_id is nulled
     // below). Block that case the same way as a non-ad-hoc reference.
@@ -110,8 +112,8 @@ async function deleteGroup(tenantId, groupId) {
       );
     }
 
-    // Any remaining stage rows referencing this group must belong to
-    // ad-hoc (one-off, never-reused) templates, per the check above — null
+    // Any remaining stage rows referencing this group must belong to ad-hoc
+    // or frozen templates that no running document uses — null
     // out the reference so the FK doesn't block deletion; the historical
     // stage record itself is untouched otherwise.
     await trx('workflow_stages')
@@ -122,7 +124,7 @@ async function deleteGroup(tenantId, groupId) {
   });
 }
 
-async function addMember(tenantId, groupId, userId, level = 1) {
+async function addMember(tenantId, groupId, userId, level = 1, adminId) {
   await requireGroup(tenantId, groupId);
   assertUuid(userId, 'userId');
   const memberLevel = level !== undefined && level !== null ? Number(level) : 1;
@@ -137,9 +139,11 @@ async function addMember(tenantId, groupId, userId, level = 1) {
     .insert({ tenant_id: tenantId, user_id: userId, group_id: groupId, level: memberLevel })
     .onConflict(['user_id', 'group_id'])
     .merge(['level']);
+  // Adding an existing member again changes their level.
+  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
 }
 
-async function updateMemberLevel(tenantId, groupId, userId, level) {
+async function updateMemberLevel(tenantId, groupId, userId, level, adminId) {
   await requireGroup(tenantId, groupId);
   assertUuid(userId, 'userId');
   const memberLevel = Number(level);
@@ -152,12 +156,14 @@ async function updateMemberLevel(tenantId, groupId, userId, level) {
   if (!updated) {
     throw new AppError(404, 'User is not a member of this group');
   }
+  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
 }
 
-async function removeMember(tenantId, groupId, userId) {
+async function removeMember(tenantId, groupId, userId, adminId) {
   await requireGroup(tenantId, groupId);
   assertUuid(userId, 'userId');
   await db('user_groups').where({ tenant_id: tenantId, group_id: groupId, user_id: userId }).del();
+  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
 }
 
 module.exports = {

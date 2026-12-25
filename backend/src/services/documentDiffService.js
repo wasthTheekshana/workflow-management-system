@@ -1,6 +1,8 @@
+const { diffArrays } = require('diff');
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid } = require('../utils/validation');
+const { readStoredDocumentText } = require('./documentTextService');
 
 function extractText(content) {
   if (content === null || content === undefined) return '';
@@ -37,100 +39,52 @@ function extractTextFromNode(node) {
   return '';
 }
 
-function computeLCS(tokensA, tokensB) {
-  const m = tokensA.length;
-  const n = tokensB.length;
+// Myers diff: cost grows with the number of changes, not with document size
+// squared. Past the time limit it falls back to marking everything between
+// the first and last difference as replaced: coarser, but never "identical".
+const DIFF_TIMEOUT_MS = 2000;
 
-  // Optimize with single/double row DP to save memory for larger files
-  const dp = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
-
-  for (let i = 0; i < m; i++) {
-    for (let j = 0; j < n; j++) {
-      if (tokensA[i] === tokensB[j]) {
-        dp[i + 1][j + 1] = dp[i][j] + 1;
-      } else {
-        dp[i + 1][j + 1] = Math.max(dp[i + 1][j], dp[i][j + 1]);
-      }
-    }
+function diffSequences(a, b) {
+  const chunks = diffArrays(a, b, { timeout: DIFF_TIMEOUT_MS });
+  if (chunks) {
+    return chunks.map((c) => ({ type: c.added ? 'added' : c.removed ? 'removed' : 'unchanged', items: c.value }));
   }
 
-  const rawChunks = [];
-  let i = m;
-  let j = n;
-
-  while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && tokensA[i - 1] === tokensB[j - 1]) {
-      rawChunks.push({ type: 'unchanged', text: tokensA[i - 1] });
-      i--;
-      j--;
-    } else if (j > 0 && (i === 0 || dp[i][j - 1] >= dp[i - 1][j])) {
-      rawChunks.push({ type: 'added', text: tokensB[j - 1] });
-      j--;
-    } else if (i > 0 && (j === 0 || dp[i][j - 1] < dp[i - 1][j])) {
-      rawChunks.push({ type: 'removed', text: tokensA[i - 1] });
-      i--;
-    }
-  }
-
-  rawChunks.reverse();
-
-  // Merge consecutive chunks of the same type
-  const merged = [];
-  for (const chunk of rawChunks) {
-    if (merged.length > 0 && merged[merged.length - 1].type === chunk.type) {
-      merged[merged.length - 1].text += chunk.text;
-    } else {
-      merged.push({ ...chunk });
-    }
-  }
-
-  return merged;
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start++;
+  let end = 0;
+  while (end < a.length - start && end < b.length - start && a[a.length - 1 - end] === b[b.length - 1 - end]) end++;
+  return [
+    { type: 'unchanged', items: a.slice(0, start) },
+    { type: 'removed', items: a.slice(start, a.length - end) },
+    { type: 'added', items: b.slice(start, b.length - end) },
+    { type: 'unchanged', items: a.slice(a.length - end) },
+  ].filter((chunk) => chunk.items.length > 0);
 }
 
 function computeWordDiff(textA, textB) {
-  const tokensA = (textA || '').match(/\s+|[^\s\w]+|\w+/g) || [];
-  const tokensB = (textB || '').match(/\s+|[^\s\w]+|\w+/g) || [];
-
-  return computeLCS(tokensA, tokensB);
+  const tokenize = (text) => (text || '').match(/\s+|[^\s\w]+|\w+/g) || [];
+  return diffSequences(tokenize(textA), tokenize(textB)).map(({ type, items }) => ({ type, text: items.join('') }));
 }
 
 function computeLineDiff(textA, textB) {
-  const linesA = (textA || '').split(/\r?\n/);
-  const linesB = (textB || '').split(/\r?\n/);
+  const splitLines = (text) => (text || '').split(/\r?\n/);
+  let lineNumA = 0;
+  let lineNumB = 0;
+  return diffSequences(splitLines(textA), splitLines(textB)).flatMap(({ type, items }) =>
+    items.map((line) => ({
+      type,
+      line,
+      lineNumA: type === 'added' ? null : ++lineNumA,
+      lineNumB: type === 'removed' ? null : ++lineNumB,
+    })),
+  );
+}
 
-  const m = linesA.length;
-  const n = linesB.length;
-  const dp = Array.from({ length: m + 1 }, () => new Int32Array(n + 1));
-
-  for (let i = 0; i < m; i++) {
-    for (let j = 0; j < n; j++) {
-      if (linesA[i] === linesB[j]) {
-        dp[i + 1][j + 1] = dp[i][j] + 1;
-      } else {
-        dp[i + 1][j + 1] = Math.max(dp[i + 1][j], dp[i][j + 1]);
-      }
-    }
-  }
-
-  const rawDiff = [];
-  let i = m;
-  let j = n;
-
-  while (i > 0 || j > 0) {
-    if (i > 0 && j > 0 && linesA[i - 1] === linesB[j - 1]) {
-      rawDiff.push({ type: 'unchanged', line: linesA[i - 1], lineNumA: i, lineNumB: j });
-      i--;
-      j--;
-    } else if (j > 0 && (i === 0 || dp[i][j - 1] >= dp[i - 1][j])) {
-      rawDiff.push({ type: 'added', line: linesB[j - 1], lineNumA: null, lineNumB: j });
-      j--;
-    } else if (i > 0 && (j === 0 || dp[i][j - 1] < dp[i - 1][j])) {
-      rawDiff.push({ type: 'removed', line: linesA[i - 1], lineNumA: i, lineNumB: null });
-      i--;
-    }
-  }
-
-  return rawDiff.reverse();
+// A version holds either rich-text content or a stored file, never both.
+async function getVersionText(version, label) {
+  if (!version) return '';
+  return version.file_path ? readStoredDocumentText(version.file_path, label) : extractText(version.content);
 }
 
 async function listInstanceVersions(tenantId, instanceId) {
@@ -191,7 +145,7 @@ async function compareInstanceVersions(tenantId, instanceId, fromVer, toVer) {
       .where({ tenant_id: tenantId, id: instance.template_file_version_id })
       .first();
 
-    const rawText = templateVersion ? extractText(templateVersion.content) : '';
+    const rawText = await getVersionText(templateVersion, 'The original template');
     return {
       fromVersion: 0,
       toVersion: 0,
@@ -210,22 +164,21 @@ async function compareInstanceVersions(tenantId, instanceId, fromVer, toVer) {
   const targetToVer = toVer !== undefined && toVer !== null ? Number(toVer) : maxVer;
   const targetFromVer = fromVer !== undefined && fromVer !== null ? Number(fromVer) : Math.max(0, targetToVer - 1);
 
-  let v1Content = null;
+  let fromVersionRow;
   let v1Author = 'Initial Template';
   let v1Created = null;
 
   if (targetFromVer === 0) {
-    const templateVersion = await db('template_file_versions')
+    fromVersionRow = await db('template_file_versions')
       .where({ tenant_id: tenantId, id: instance.template_file_version_id })
       .first();
-    v1Content = templateVersion ? templateVersion.content : null;
-    v1Created = templateVersion ? templateVersion.created_at : null;
+    v1Created = fromVersionRow ? fromVersionRow.created_at : null;
   } else {
     const match1 = allVersions.find((v) => v.version_number === targetFromVer);
     if (!match1) {
       throw new AppError(404, `Version ${targetFromVer} not found for this workflow instance`);
     }
-    v1Content = match1.content;
+    fromVersionRow = match1;
     v1Author = match1.uploader_email || 'Unknown';
     v1Created = match1.created_at;
   }
@@ -234,12 +187,14 @@ async function compareInstanceVersions(tenantId, instanceId, fromVer, toVer) {
   if (!match2) {
     throw new AppError(404, `Version ${targetToVer} not found for this workflow instance`);
   }
-  const v2Content = match2.content;
   const v2Author = match2.uploader_email || 'Unknown';
   const v2Created = match2.created_at;
 
-  const textA = extractText(v1Content);
-  const textB = extractText(v2Content);
+  const textA = await getVersionText(
+    fromVersionRow,
+    targetFromVer === 0 ? 'The original template' : `Version ${targetFromVer}`,
+  );
+  const textB = await getVersionText(match2, `Version ${targetToVer}`);
 
   const wordDiff = computeWordDiff(textA, textB);
   const lineDiff = computeLineDiff(textA, textB);

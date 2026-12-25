@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getWorkflowAnalytics } from '../../api/analytics';
+import { useWorkingHours } from '../../api/workingHours';
+import { formatLimit } from '../../utils/workingHours';
 import { listWorkflowTemplates } from '../../api/workflowTemplates';
 import { Badge, EmptyState, InlineError, PageHeader, Panel, Select, Spinner } from '../../components/ui';
 
@@ -17,6 +19,9 @@ function formatHours(hours: number): string {
 }
 
 export function AnalyticsPage() {
+  const { data: workingHours } = useWorkingHours();
+  // A working day is shorter than 24 hours, so these are not turned into days.
+  const formatStageTime = (hours: number) => (workingHours?.enabled && hours >= 1 ? `${hours}h` : formatHours(hours));
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'bottleneck' | 'at_risk' | 'healthy'>('all');
 
@@ -150,6 +155,7 @@ export function AnalyticsPage() {
       >
         <p className="border-b border-rule px-4 py-3 text-sm text-muted">
           Stages with active backlog queues or overdue instances are prioritized.
+          {workingHours?.enabled && ' Times at a stage count working hours only.'}
         </p>
         {filteredStages.length === 0 ? (
           analytics.stageMetrics.length === 0 ? (
@@ -210,13 +216,13 @@ export function AnalyticsPage() {
                       </td>
 
                       <td className="px-3 py-3 text-body">
-                        {stage.activeQueueCount > 0 ? formatHours(stage.avgActiveWaitHours) : '—'}
+                        {stage.activeQueueCount > 0 ? formatStageTime(stage.avgActiveWaitHours) : '—'}
                       </td>
 
                       <td className="px-3 py-3 text-body">
                         {stage.completedTransitionsCount > 0 ? (
                           <span>
-                            {formatHours(stage.avgTurnaroundHours)}{' '}
+                            {formatStageTime(stage.avgTurnaroundHours)}{' '}
                             <span className="text-muted">({stage.completedTransitionsCount} items)</span>
                           </span>
                         ) : (
@@ -226,7 +232,7 @@ export function AnalyticsPage() {
 
                       <td className="px-3 py-3 text-body">
                         {stage.slaHours ? (
-                          <span className="font-medium text-ink">{stage.slaHours}h</span>
+                          <span className="font-medium text-ink">{formatLimit(stage.slaHours, workingHours)}</span>
                         ) : (
                           <span className="text-muted">Not set</span>
                         )}

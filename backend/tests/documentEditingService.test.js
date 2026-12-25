@@ -8,10 +8,10 @@ const { validateEnv } = require('../src/config/env');
 const TENANT_ID = 'ad000000-0000-0000-0000-000000000001';
 const ADMIN_ID = 'ad000000-0000-0000-0000-000000000002';
 const ASSIGNEE_ID = 'ad000000-0000-0000-0000-000000000003';
-const OUTSIDER_ID = 'ad000000-0000-0000-0000-000000000004';
+const SUBMITTER_ID = 'ad000000-0000-0000-0000-000000000004';
 const adminToken = signToken({ sub: ADMIN_ID, tenant_id: TENANT_ID, is_admin: true });
 const assigneeToken = signToken({ sub: ASSIGNEE_ID, tenant_id: TENANT_ID, is_admin: false });
-const outsiderToken = signToken({ sub: OUTSIDER_ID, tenant_id: TENANT_ID, is_admin: false });
+const submitterToken = signToken({ sub: SUBMITTER_ID, tenant_id: TENANT_ID, is_admin: false });
 const validDocxBuffer = Buffer.concat([Buffer.from([0x50, 0x4b, 0x03, 0x04]), Buffer.alloc(20)]);
 
 describe('edit-config endpoints', () => {
@@ -24,7 +24,7 @@ describe('edit-config endpoints', () => {
       .insert([
         { id: ADMIN_ID, tenant_id: TENANT_ID, email: 'edit-admin@example.com', password_hash: 'x', is_admin: true },
         { id: ASSIGNEE_ID, tenant_id: TENANT_ID, email: 'edit-assignee@example.com', password_hash: 'x' },
-        { id: OUTSIDER_ID, tenant_id: TENANT_ID, email: 'edit-outsider@example.com', password_hash: 'x' },
+        { id: SUBMITTER_ID, tenant_id: TENANT_ID, email: 'edit-submitter@example.com', password_hash: 'x' },
       ])
       .onConflict('id')
       .ignore();
@@ -55,7 +55,7 @@ describe('edit-config endpoints', () => {
 
     const started = await request(app)
       .post('/instances')
-      .set('Authorization', `Bearer ${assigneeToken}`)
+      .set('Authorization', `Bearer ${submitterToken}`)
       .send({ documentTypeId: documentType.body.id });
     instanceId = started.body.id;
   });
@@ -94,10 +94,10 @@ describe('edit-config endpoints', () => {
     expect(response.body.editorConfig.mode).toBe('edit');
   });
 
-  it('builds a view-only config for a tenant member who cannot act on the instance', async () => {
+  it('builds a view-only config for the submitter, who cannot act on the instance', async () => {
     const response = await request(app)
       .get(`/instances/${instanceId}/edit-config`)
-      .set('Authorization', `Bearer ${outsiderToken}`);
+      .set('Authorization', `Bearer ${submitterToken}`);
     expect(response.status).toBe(200);
     expect(response.body.editorConfig.mode).toBe('view');
   });

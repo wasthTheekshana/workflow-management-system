@@ -57,7 +57,7 @@ export function GroupDetailPage() {
   if (!group) return <InlineError>Group could not be loaded. Refresh to try again.</InlineError>;
 
   const memberIds = new Set(group.members.map((m) => m.id));
-  const availableUsers = users?.filter((u) => !memberIds.has(u.id)) ?? [];
+  const availableUsers = users?.filter((u) => u.is_active && !memberIds.has(u.id)) ?? [];
 
   return (
     <div className="min-w-0 max-w-2xl">

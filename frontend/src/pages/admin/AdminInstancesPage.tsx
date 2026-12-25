@@ -5,6 +5,8 @@ import { listAdminInstances, reassignInstance, cancelInstance, AdminInstanceList
 import { listDocumentTypes } from '../../api/documentTypes';
 import { listUsers } from '../../api/users';
 import { ApiError } from '../../api/client';
+import { useWorkingHours } from '../../api/workingHours';
+import { formatLimit } from '../../utils/workingHours';
 import { getSlaBadgeInfo } from '../../utils/sla';
 import {
   Badge,
@@ -25,6 +27,7 @@ import {
 } from '../../components/ui';
 
 export function AdminInstancesPage() {
+  const { data: workingHours } = useWorkingHours();
   const queryClient = useQueryClient();
   const [statusFilter, setStatusFilter] = useState<string>('all');
   const [docTypeFilter, setDocTypeFilter] = useState<string>('');
@@ -271,7 +274,9 @@ export function AdminInstancesPage() {
               {inst.currentStage.assignee_type === 'group' && inst.currentStage.assignee_group_level && (
                 <Badge tone="consensus">Level {inst.currentStage.assignee_group_level}</Badge>
               )}
-              {inst.currentStage.sla_hours && <Badge tone="neutral">SLA: {inst.currentStage.sla_hours}h</Badge>}
+              {inst.currentStage.sla_hours && (
+                <Badge tone="neutral">SLA: {formatLimit(inst.currentStage.sla_hours, workingHours)}</Badge>
+              )}
             </div>
             {inst.status === 'in_progress' && inst.stage_due_at && (() => {
               const sla = getSlaBadgeInfo(inst.stage_due_at, inst.is_overdue, inst.status);
@@ -491,7 +496,7 @@ export function AdminInstancesPage() {
             <Field label="Target Assignee">
               <Select required value={targetUserId} onChange={(e) => setTargetUserId(e.target.value)}>
                 <option value="">Select a user...</option>
-                {users?.map((u) => (
+                {users?.filter((u) => u.is_active).map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.full_name ? `${u.full_name} (${u.email})` : u.email}
                     {u.is_admin ? ' [Admin]' : ''}

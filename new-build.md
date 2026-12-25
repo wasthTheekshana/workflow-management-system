@@ -1,0 +1,207 @@
+# New Build Log
+
+Every new development on the Workflow Management System is recorded here, newest first, with its status.
+
+**Status:** ✅ Done (built and tested) · 🔄 In progress · ⏳ Planned · ⚠️ Known issue
+
+## Summary
+
+| # | Development | Status | Date |
+|---|---|---|---|
+| 16 | Mobile-friendly redesign | ✅ Done | 2026-12-25 |
+| 15 | Working-hours deadlines | ✅ Done | 2026-12-25 |
+| 14 | Reminders and escalation for late documents | ✅ Done | 2026-12-24 |
+| 13 | Documents written in the system open with their text | ✅ Done | 2026-12-24 |
+| 12 | Leave cover (out of office) | ✅ Done | 2026-12-24 |
+| 11 | Nobody approves a version they have not seen | ✅ Done | 2026-12-24 |
+| 10 | Leaving a role or group also gives back claimed documents | ✅ Done | 2026-12-24 |
+| 9 | Compare Revisions is safe against oversized files | ✅ Done | 2026-12-24 |
+| 8 | Online Word edits are really saved | ✅ Done | 2026-12-24 |
+| 7 | A document cannot change after it is approved | ✅ Done | 2026-12-24 |
+| 1 | Only involved people can open a document | ✅ Done | 2026-12-24 |
+| 2 | Compare Revisions works for Word files | ✅ Done | 2026-12-24 |
+| 3 | Resubmitting an edited rich-text document works | ✅ Done | 2026-12-24 |
+| 4 | Editing a workflow no longer changes running documents | ✅ Done | 2026-12-24 |
+| 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
+| 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
+
+Items 1 to 16 are merged into `main`. Nothing is deployed yet.
+
+---
+
+## Build 6: Mobile-friendly redesign (2026-12-25)
+
+### 16. Mobile-friendly redesign ✅
+- **Before:** the pages were made for a computer. On a phone, tables and buttons were cut off or too small.
+- **Now:** every page has one new look and works on a phone, a tablet and a computer. The menu is a side bar on a computer and slides out on a phone.
+- **On a phone** tables become cards, buttons and fields are large enough to tap, and the decision buttons of a document stay at the bottom of the screen.
+- **Questions such as "Delete this role?"** open inside the page, no longer in the browser's own box.
+- **Everything from items 1 to 15 is kept.** Roles, Leave and Working hours were made after the redesign began, so they were changed to the new look too.
+- **Also fixed:** when a document cannot be loaded because of a connection or server problem, the page says so. Before, it said the document did not exist.
+- **Nothing changed on the server:** no migration and no new packages.
+- **Where:** `frontend/src/components/ui/` (shared buttons, fields, tables), `frontend/src/components/shell/` (menu and top bar), all pages. Design: `docs/superpowers/specs/2026-10-06-ui-redesign-design.md`.
+
+---
+
+## Build 5: Working-hours deadlines (2026-12-25)
+
+### 15. Working-hours deadlines ✅
+- **Before:** a time limit counted every hour. A document sent on Friday afternoon with 24 hours was late on Saturday.
+- **Now:** each company can set its working days, the hours of each day, its holidays and its time zone on the new **Working Hours** page (administrators only). Deadlines then skip nights, days off and holidays.
+- **It is off until an administrator turns it on.** Until then nothing changes.
+- **Limits mean something else once it is on:** 24 hours becomes 3 days of 8 hours. The page says so, and the workflow form shows how many working days a limit is.
+- **Running documents follow every change,** so a holiday announced late still counts. The page says how many documents got a new deadline.
+- **Reminders** are timed in working hours too, and give the date and time the document is due. Nobody is told twice about a document that was late and still is.
+- **Analytics** compares the time spent at a stage in working hours when this is on. The cycle time of whole documents stays in ordinary hours.
+- **Limits:** one schedule for the whole company; lunch breaks count as working time; a shift cannot continue past midnight; holidays are typed in by hand.
+- **Where:** `workingTime.js`, `workingHoursService.js`, `WorkingHoursPage.tsx`, migration `030`.
+
+### Before deploying
+- Migration `030` runs automatically when the API container starts.
+- After turning it on, check the time limits in your workflows.
+
+---
+
+## Build 4: Reminders and escalation (2026-12-24)
+
+### 14. Reminders and escalation for late documents ✅
+- **Before:** a late document was marked red, but nobody was told.
+- **Reminder:** whoever has to act is told when a quarter of the time is left, at most a day before the deadline.
+- **Overdue:** they are told again when the deadline has passed. The administrators are told too, or a person chosen on the stage (**Workflows → Edit stage → If it is overdue, tell**).
+- **The chosen person** can open the document while it is late, and comment, but cannot approve it or add files. If they are deactivated, on leave, or are the one who is late, the administrators are told instead.
+- **Only the right people:** whoever claimed the document, or the whole group if nobody did, or those who have not approved yet. Colleagues covering for someone on leave are included.
+- **Each notice is sent once** per deadline, in the app and by email. A new stage has a new deadline.
+- **Also fixed:** very long document or stage names no longer break starting or forwarding a document.
+- **It needs a time limit:** stages without "SLA Target in Hours" send nothing.
+- **Where:** `deadlineService.js`, `deadlineWorker.js` (checks every minute), `notificationService.js`, migration `029`.
+
+### Before deploying
+- Migration `029` runs automatically when the API container starts.
+- Documents that are already overdue on that day send no notice, to avoid many emails at once. Check them under **All Instances → Overdue**.
+- The new choice applies to documents started from then on. Documents already running tell the administrators.
+
+---
+
+## Build 3: Leave cover (2026-12-24)
+
+### 12. Leave cover (out of office) ✅
+- **Before:** when someone was on leave, their documents waited until they came back or an admin reassigned each one.
+- **Now:** choose a colleague and the dates under **Profile → Leave**. Admins can do it for anyone on the new **Leave** page.
+- **During the leave** the colleague gets the notifications, sees the work in My Tasks marked "Covering for …", and can claim, edit and decide. The person on leave can still act too.
+- **The history is honest:** it shows "Chamari on behalf of Amal", never Amal alone.
+- **It ends by itself** after the last day, or earlier with **End now**.
+- **Safety rules:** nobody can approve their own document as someone's cover, or give two approvals where everyone must approve. Cover does not pass on to a third person. The colleague cannot open finished documents of the person on leave.
+- **Who can be chosen:** people from your own groups. An admin can choose anyone.
+- **If the colleague goes on leave too,** the system says who is left without cover.
+- **Where:** `actingIdentityService.js`, `leaveCoverService.js`, `LeaveCover.tsx`, `LeavePage.tsx`, migration `028`.
+
+### 13. Documents written in the system open with their text ✅
+- **Before:** a document written in the system (not Word) usually opened as an empty page. Pressing **Save** then replaced its text with nothing. A page left open also kept showing the old text after someone else changed it.
+- **Now:** the editor waits for the text, and shows a newer version when there is one. It never overwrites what you are typing.
+- **Text already lost this way** can still be read in the older versions with **Compare Revisions**.
+- **Where:** `RichTextEditor.tsx`, `DocumentPanel.tsx`, `InstanceDetailPage.tsx`.
+
+### Before deploying
+- Migration `028` runs automatically when the API container starts.
+
+---
+
+## Build 2: Online editing (2026-12-24)
+
+### 7. A document cannot change after it is approved ✅
+- **Before:** OnlyOffice sends its file up to about 25 seconds after the editor closes. That file was added even if the document had been approved, cancelled or sent back meanwhile. After approving, the editor also stayed open for typing.
+- **Now:** Forward, Send Back, Reject, Release and Reassign first save what was typed online and wait for it (usually 1 to 2 seconds), so the approved document contains the last edits. "Upload new version" does the same.
+- **If the edits cannot be saved,** the action is refused with a clear message instead of losing them.
+- **Edits that arrive too late** (for example from an old tab) are never added. The audit log shows `late_edit_refused` and the person gets a notification. The refused text itself is not kept.
+- **On the page:** the buttons wait while typing is still being sent, and the editor switches to view-only after the decision.
+- **Behaviour to know:** if OnlyOffice is down while someone has a document open in the editor, that document cannot be approved until OnlyOffice is back (4 hours at most).
+- **Where:** `editSessionService.js`, `onlineEditService.js`, `documentServerClient.js`, migration `027`.
+
+### 8. Online Word edits are really saved ✅
+- **Before:** the API did not understand the signed message of the real OnlyOffice server. It answered "OK" and saved nothing, so edits to documents and templates made in the browser were lost. The older tests used a different message format and did not notice.
+- **Now:** both formats are read. Checked with real OnlyOffice servers, `latest` and 8.2.3.
+- **Also:** the API now talks to OnlyOffice over the private Docker network (`ONLYOFFICE_INTERNAL_URL`, already set in both compose files).
+- **Where:** `backend/src/routes/filesCallback.js`.
+
+### 9. Compare Revisions is safe against oversized files ✅
+- **Before:** a small, specially made Word file could unpack to a huge size and use up the server's memory.
+- **Now:** unpacking stops at 100 MB, whatever size the file claims to be.
+
+### 10. Leaving a role or group also gives back claimed documents ✅
+- **Before:** someone removed from a role or group could still approve documents they had already claimed.
+- **Now:** those documents return to the role or group. This also applies when their group level changes. A document an admin assigned to them in person stays with them.
+
+### 11. Nobody approves a version they have not seen ✅
+- If someone else changed the document after the page was opened, the decision is refused and the page shows the new version.
+- An admin can always reassign or release a document, even if the current person's online edits cannot be saved. The audit log then shows `online_edits_not_saved`.
+- Someone who is being removed from a group or deactivated can no longer claim a document at that same moment.
+
+### Before deploying
+- Migration `027` runs automatically when the API container starts.
+- After deploying, do step 4 in `deploy/DEPLOY.md` (edit online, save, reopen).
+
+---
+
+## Build 1: Core fixes (2026-12-24)
+
+### 1. Only involved people can open a document ✅
+- **Before:** any logged-in user in the company with the link could open or download any document, and add attachments to it.
+- **Now:** access is limited to administrators, the submitter, anyone who has acted on the document, whoever claimed it or had it reassigned to them, and the people assigned to the current stage (for a closed document, the stage where it ended). Group levels are respected.
+- **Where:** `backend/src/services/instanceAccessService.js`, applied to every `/instances/:id` route in `backend/src/routes/instances.js`.
+
+### 2. Compare Revisions works for Word files ✅
+- **Before:** it always said "No Differences Detected" for `.docx` files.
+- **Now:** it reads the text of each version and shows what changed. A file it cannot read gives a clear error, never "no differences". Long documents compare within seconds.
+- **Limit:** compares text only, not formatting, images, headers or footers.
+- **Where:** `documentTextService.js`, `documentDiffService.js`. New libraries: `mammoth`, `diff`.
+
+### 3. Resubmitting an edited rich-text document works ✅
+- **Before:** it failed with a server error and left a half-created workflow behind.
+- **Now:** the edited content is carried into the new document.
+
+### 4. Editing a workflow no longer changes running documents ✅
+- **Before:** changing a stage changed the approver or rules of documents already in progress.
+- **Now:** running documents keep the stages they started with; new and resubmitted documents use the edited workflow. Analytics still reports both under one workflow.
+- **Behaviour change:** editing a stage no longer moves running documents to a new approver. Use **All Instances → Reassign** for that.
+- **Where:** `workflowTemplateService.js`, migration `025`.
+
+### 5. Two people acting at the same time is safe ✅
+- **Before:** three people could all "claim" the same document, a document could be approved and rejected at once, and a double-click could approve two stages.
+- **Now:** actions on one document are handled one at a time and saved completely or not at all. Acting from an out-of-date page asks the user to check again.
+- **Where:** `workflowInstanceService.js`.
+
+### 6. Admins can manage roles and deactivate users ✅
+- **Roles page:** create, rename, delete, and add or remove members. A role used by a workflow cannot be deleted.
+- **Users page:** Deactivate / Reactivate. The person is signed out immediately, cannot log in, and cannot be given new work.
+- **Documents keep moving:** what they had claimed returns to the group, and "everyone must approve" stages stop waiting for them. The admin is told how many documents only that person could act on.
+- **Where:** `roleService.js`, `userService.js`, `middleware/auth.js`, `RolesPage.tsx`, `RoleDetailPage.tsx`, `UsersPage.tsx`, migration `026`.
+
+### Also fixed
+- Comment notifications to an unclaimed group were sent to an invalid address, so nobody received them.
+
+### Before deploying
+- Migrations `025` and `026` run automatically when the API container starts. Back up the database first.
+- Run `npm install` in `backend` (three new packages).
+
+---
+
+## Known issues found, not fixed yet ⚠️
+
+| Issue | Effect |
+|---|---|
+| The server accepts 300 requests in 15 minutes from one internet address, and each open page uses about 60 of them to check for notifications | About five people in the same office can block each other with "Too many requests" |
+| Resubmitting a document does not notify the first approver | They only see it if they check My Tasks |
+| Resubmit can be used more than once on the same document | Duplicate documents |
+| Reassign has no effect on "all must approve" / "any can approve" stages | The new person cannot approve |
+| Admins see an Approve button on those stages but the server refuses it | Confusing error |
+| My Tasks loads every running document in the company | Slows down as usage grows |
+| Removing the last person who has not approved from an "all must approve" group does not move the document on (seen in the code, not tested) | The document can get stuck |
+| Forward does not save typed text in documents written in the system; Save must be pressed first (seen in the code, not tested) | Unsaved text is not in the approved document |
+| An editor left open for more than 4 hours can no longer save | Edits typed after that are lost |
+
+## Planned next ⏳
+
+| Development | Status |
+|---|---|
+| Request forms with custom fields | ⏳ Planned |
+| Conditional routing (for example, by amount) | ⏳ Planned |

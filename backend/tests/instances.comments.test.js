@@ -185,6 +185,17 @@ describe('workflow instance comments', () => {
     expect(response.status).toBe(400);
   });
 
+  it('notifies members of an unclaimed group stage at their email address', async () => {
+    await db('notifications').where({ tenant_id: TENANT_ID }).del();
+    await request(app)
+      .post(`/instances/${instanceId}/comments`)
+      .set('Authorization', `Bearer ${creatorToken}`)
+      .send({ body: 'Any update?' })
+      .expect(201);
+    const recipients = (await db('notifications').where({ tenant_id: TENANT_ID })).map((n) => n.recipient_email);
+    expect(recipients).toContain('comments-groupmember@example.com');
+  });
+
   it("notifies the creator and past actor but not the comment's own author", async () => {
     await db('notifications').where({ tenant_id: TENANT_ID }).del();
 

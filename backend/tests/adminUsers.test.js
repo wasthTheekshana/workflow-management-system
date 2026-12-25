@@ -43,7 +43,10 @@ describe('POST /admin/users', () => {
   beforeAll(async () => {
     await db('tenants').insert({ id: TENANT_ID, name: 'Admin Users Test Tenant' }).onConflict('id').ignore();
     await db('users')
-      .insert({ id: ADMIN_ID, tenant_id: TENANT_ID, email: 'au-admin@example.com', password_hash: 'x', is_admin: true })
+      .insert([
+        { id: ADMIN_ID, tenant_id: TENANT_ID, email: 'au-admin@example.com', password_hash: 'x', is_admin: true },
+        { id: OTHER_USER_ID, tenant_id: TENANT_ID, email: 'au-user@example.com', password_hash: 'x', is_admin: false },
+      ])
       .onConflict('id')
       .ignore();
   });

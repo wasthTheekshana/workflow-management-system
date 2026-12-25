@@ -1,6 +1,28 @@
 const db = require('../config/db');
 const { canAct } = require('../utils/workflowAuthorization');
+const { listCoveredUsers } = require('./actingIdentityService');
 const { getInstanceDetail } = require('./workflowInstanceService');
+
+async function loadMemberships(tenantId, userId) {
+  const roles = await db('user_roles').where({ tenant_id: tenantId, user_id: userId }).select('role_id');
+  const groups = await db('user_groups').where({ tenant_id: tenantId, user_id: userId }).select('group_id', 'level');
+  return {
+    roleIds: new Set(roles.map((row) => row.role_id)),
+    groupLevels: new Map(groups.map((row) => [row.group_id, row.level])),
+  };
+}
+
+// Whether the stage waits for this person: by name, by claim, or as a member
+// of the role or group it is open to.
+function isAssigned(stage, instance, person) {
+  if (canAct(stage, instance, person.id)) return true;
+  const isParallel = stage.consensus_type === 'all' || stage.consensus_type === 'any';
+  if (instance.claimed_by && !isParallel) return false;
+  if (stage.assignee_type === 'role') return person.roleIds.has(stage.assignee_role_id);
+  if (stage.assignee_type !== 'group') return false;
+  const level = person.groupLevels.get(stage.assignee_group_id);
+  return level !== undefined && (!stage.assignee_group_level || level === stage.assignee_group_level);
+}
 
 async function listMyTasks(tenantId, userId) {
   const inProgress = await db('workflow_instances')
@@ -11,16 +33,11 @@ async function listMyTasks(tenantId, userId) {
       'document_types.name as document_type_name',
     );
 
-  const userRoleIds = (
-    await db('user_roles').where({ tenant_id: tenantId, user_id: userId }).select('role_id')
-  ).map((row) => row.role_id);
-  const userGroupIds = (
-    await db('user_groups').where({ tenant_id: tenantId, user_id: userId }).select('group_id')
-  ).map((row) => row.group_id);
-  const userGroupRows = await db('user_groups')
-    .where({ tenant_id: tenantId, user_id: userId })
-    .select('group_id', 'level');
-  const userGroupLevelMap = new Map(userGroupRows.map((row) => [row.group_id, row.level]));
+  const me = { id: userId, ...(await loadMemberships(tenantId, userId)) };
+  const covered = [];
+  for (const user of await listCoveredUsers(tenantId, userId)) {
+    covered.push({ ...user, ...(await loadMemberships(tenantId, user.id)) });
+  }
 
   const assignedToMe = [];
   const waitingOnOthers = [];
@@ -34,25 +51,24 @@ async function listMyTasks(tenantId, userId) {
       })
       .first();
 
-    const isParallel = stage && (stage.consensus_type === 'all' || stage.consensus_type === 'any');
-    const userApproval = await db('instance_stage_approvals')
-      .where({
-        tenant_id: tenantId,
-        workflow_instance_id: instance.id,
-        stage_order: instance.current_stage_order,
-        user_id: userId,
-      })
-      .first();
-    const hasApproved = Boolean(userApproval && userApproval.decision === 'approved');
-
-    const eligibleToClaimRole =
-      stage.assignee_type === 'role' && (!instance.claimed_by || isParallel) && userRoleIds.includes(stage.assignee_role_id);
-    const eligibleToClaimGroup =
-      stage.assignee_type === 'group' &&
-      (!instance.claimed_by || isParallel) &&
-      userGroupLevelMap.has(stage.assignee_group_id) &&
-      (!stage.assignee_group_level || userGroupLevelMap.get(stage.assignee_group_id) === stage.assignee_group_level);
-    const isMine = canAct(stage, instance, userId) || eligibleToClaimRole || eligibleToClaimGroup;
+    const approvals = await db('instance_stage_approvals').where({
+      tenant_id: tenantId,
+      workflow_instance_id: instance.id,
+      stage_order: instance.current_stage_order,
+      decision: 'approved',
+    });
+    const hasApproved = approvals.some((approval) => (approval.acted_by_id || approval.user_id) === userId || approval.user_id === userId);
+    const isDone = hasApproved && stage.consensus_type === 'all';
+    // Someone's cover never decides a document they submitted themselves.
+    const coveringFor =
+      isAssigned(stage, instance, me) || isDone || instance.created_by === userId
+        ? null
+        : covered.find(
+            (person) =>
+              isAssigned(stage, instance, person) &&
+              !(stage.consensus_type === 'all' && approvals.some((approval) => approval.user_id === person.id)),
+          );
+    const isMine = isAssigned(stage, instance, me) || Boolean(coveringFor);
 
     const now = new Date();
     const isOverdue = Boolean(
@@ -60,9 +76,15 @@ async function listMyTasks(tenantId, userId) {
       new Date(instance.stage_due_at) < now &&
       instance.status === 'in_progress'
     );
-    const enriched = { ...instance, currentStage: stage, is_overdue: isOverdue, has_approved: hasApproved };
+    const enriched = {
+      ...instance,
+      currentStage: stage,
+      is_overdue: isOverdue,
+      has_approved: hasApproved,
+      covering_for: coveringFor ? { id: coveringFor.id, email: coveringFor.email, full_name: coveringFor.full_name } : null,
+    };
 
-    if (isMine && (!hasApproved || stage.consensus_type !== 'all')) {
+    if (isMine && !isDone) {
       assignedToMe.push(enriched);
     } else if (instance.created_by === userId || hasApproved) {
       waitingOnOthers.push(enriched);
@@ -88,8 +110,15 @@ async function getInstanceHistory(tenantId, instanceId) {
     .orderBy('version_number', 'asc');
 
   const auditLog = await db('stage_actions')
-    .where({ tenant_id: tenantId, workflow_instance_id: instanceId })
-    .orderBy('created_at', 'asc');
+    .leftJoin('users as actor', 'actor.id', 'stage_actions.actor_id')
+    .leftJoin('users as principal', 'principal.id', 'stage_actions.on_behalf_of_id')
+    .where({ 'stage_actions.tenant_id': tenantId, 'stage_actions.workflow_instance_id': instanceId })
+    .orderBy('stage_actions.created_at', 'asc')
+    .select(
+      'stage_actions.*',
+      db.raw('COALESCE(actor.full_name, actor.email) as actor_name'),
+      db.raw('COALESCE(principal.full_name, principal.email) as on_behalf_of_name'),
+    );
 
   const workflowStages = await db('workflow_stages')
     .where({ tenant_id: tenantId, workflow_template_id: instance.workflow_template_id })

@@ -8,6 +8,8 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 28 | Automatic checks on GitHub | ✅ Done | 2026-12-25 |
+| 27 | Package security updates | ✅ Done | 2026-12-25 |
 | 26 | Changing a password needs the current one | ✅ Done | 2026-12-25 |
 | 25 | Sinhala and Tamil | ✅ Done | 2026-12-25 |
 | 24 | Electronic signatures | ✅ Done | 2026-12-25 |
@@ -35,7 +37,28 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Items 1 to 25 are merged into `main`. Item 26 is not merged yet. Nothing is deployed yet.
+Items 1 to 26 are merged into `main`. Newer items are on a branch and not merged yet. Nothing is deployed yet.
+
+---
+
+## Build 14: Security updates and automatic checks (2026-12-25)
+
+### 27. Package security updates ✅
+- **Before:** `npm audit` listed 8 packages with warnings in the backend and 7 in the website, 3 of them critical.
+- **Now:** none in either.
+- **Big version changes:** Vite 8, React Router 7 and Nodemailer 11. All pages, sign-in, navigation, filters and emails were tried again.
+- **Node 24** in both Docker images, because Node 20 gets no more security updates.
+- **The API image** no longer contains the documents of the developer's own `storage` folder, and the running app cannot change its own code.
+- **Stricter emails:** Nodemailer refuses addresses that are not written correctly.
+
+### 28. Automatic checks on GitHub ✅
+- **Now:** every pull request runs all backend tests, builds the website and checks that no translation is missing.
+- **Every Monday** it looks for packages with new security problems.
+- **Where:** `.github/workflows/checks.yml`.
+
+### Before deploying
+- Rebuild both images.
+- Check that `SMTP_FROM` in the server's `.env` is one correct address, such as `no-reply@company.lk` or `Workflow <no-reply@company.lk>`.
 
 ---
 
@@ -323,9 +346,7 @@ Items 1 to 25 are merged into `main`. Item 26 is not merged yet. Nothing is depl
 
 ## Known issues found, not fixed yet ⚠️
 
-| Issue | Effect |
-|---|---|
-| `npm audit` lists 8 older backend packages with security warnings | They should be updated in a separate change, with the full tests |
+None.
 
 ## Planned next ⏳
 

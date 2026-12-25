@@ -8,6 +8,10 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 25 | Sinhala and Tamil | ✅ Done | 2026-12-25 |
+| 24 | Electronic signatures | ✅ Done | 2026-12-25 |
+| 23 | Approval certificate (PDF) | ✅ Done | 2026-12-25 |
+| 22 | Search, filters and Excel export | ✅ Done | 2026-12-25 |
 | 21 | Drag-and-drop workflow designer | ✅ Done | 2026-12-25 |
 | 20 | Routing by amount or answer | ✅ Done | 2026-12-25 |
 | 19 | Seven known problems fixed | ✅ Done | 2026-12-25 |
@@ -31,6 +35,49 @@ Every new development on the Workflow Management System is recorded here, newest
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
 Items 1 to 18 are merged into `main`. Newer items are on a branch and not merged yet. Nothing is deployed yet.
+
+---
+
+## Build 12: Certificate, signatures and languages (2026-12-25)
+
+### 23. Approval certificate (PDF) ✅
+- **Before:** there was no paper to show that a request was approved.
+- **Now:** a completed request has a **Download certificate** button. The PDF shows the ticket number, who sent it, the answers, and each approval with the name, the time and the signature.
+- **Someone who approved for a colleague on leave** is shown as "on behalf of".
+- **In the language of the person who downloads it.** English, Sinhala and Tamil letters are all printed correctly.
+- **Limits:** there is no public page to check a certificate, and it is not sealed by a certificate authority.
+- **Where:** `certificateService.js`, `pdf.js`.
+
+### 24. Electronic signatures ✅
+- **Now:** a workflow stage can be set to **Must sign**. The approver draws a signature, or uses a photo of one, and types their password.
+- **A signature can be kept** in the profile, so it is not drawn each time.
+- **Send Back cancels** the signatures of the stages that have to be approved again. They stay visible, marked as no longer counting.
+- **Safety:** after 10 wrong passwords a person has to wait 15 minutes. Only real PNG pictures of a limited size are accepted.
+- **Where:** `signatureService.js`, `signatureImage.js`, `frontend/src/components/signature/`, migration `035`.
+
+### 25. Sinhala and Tamil ✅
+- **Now:** every page, message, notification, email and certificate is available in English, Sinhala and Tamil.
+- **Choosing:** on the sign-in page or in the account menu. The choice is saved for the person, so their emails and other devices use it too.
+- **What people type stays as typed.** Names of document types, stages, groups and questions are not translated.
+- **For developers:** write a new text as `t('English text')` and add it to `si.json` and `ta.json`. `npm run check:translations` in `frontend`, and the tests in `backend`, tell which ones are missing. A missing one is shown in English.
+- **Still to do:** a Sinhala speaker and a Tamil speaker should read the translations before customers see them.
+- **Where:** `backend/src/i18n/`, `frontend/src/i18n/`, migration `036`.
+
+### Before deploying
+- Back up the database. Migrations `032` to `036` run automatically when the API container starts.
+- Rebuild both images: `backend` has four new packages. Without Docker, run `npm install` in `backend`.
+
+---
+
+## Build 11: Search and Excel export (2026-12-25)
+
+### 22. Search, filters and Excel export ✅
+- **Before:** All requests was one long list, and people could only see their own tasks.
+- **Now:** **Find requests** lets everyone search the requests they may open, by ticket, name, stage or an answer in the form. Administrators have the same search over the whole company.
+- **Filters:** status, document type, who sent it, and dates. The list comes in pages, and the filters stay in the web address, so a search can be shared or bookmarked.
+- **Export to Excel** makes a real `.xlsx` file of what the filters show, with a column for each question of the form.
+- **Also fixed:** the average time to finish a document in Analytics was always 0.
+- **Where:** `instanceSearchService.js`, `xlsx.js`, `RequestsPage.tsx`, migration `034`.
 
 ---
 
@@ -268,13 +315,8 @@ Items 1 to 18 are merged into `main`. Newer items are on a branch and not merged
 
 | Issue | Effect |
 |---|---|
-| The average time to finish a document in Analytics is always 0 | The figure cannot be used |
+| `npm audit` lists 8 older backend packages with security warnings | They should be updated in a separate change, with the full tests |
 
 ## Planned next ⏳
 
-| Development | Status |
-|---|---|
-| Search, filters and Excel export | 🔄 In progress |
-| Approval certificate (PDF) | ⏳ Planned |
-| Electronic signatures | ⏳ Planned |
-| Sinhala and Tamil | ⏳ Planned |
+Nothing is agreed yet. Ideas: approve from email, files as answers in a form, single sign-on and two-step login, a setup page for a new company, a history of what administrators change, and an API with webhooks.

@@ -44,7 +44,7 @@ function parseConditions(input, questions) {
       const question = questions.find((candidate) => candidate.id === fieldId);
       if (!question) throw new AppError(400, 'A condition uses a question that is no longer on the form');
       if (!fits({ operator, value }, question)) {
-        throw new AppError(400, `The condition on "${question.label}" does not fit its question`);
+        throw new AppError(400, 'The condition on "{question}" does not fit its question', { question: question.label });
       }
       return { fieldId, operator, value };
     }),

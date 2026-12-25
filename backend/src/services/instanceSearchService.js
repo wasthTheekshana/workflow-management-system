@@ -217,7 +217,7 @@ async function exportInstances(viewer, query, t) {
   const timeZone = parseTimeZone(query.timeZone);
   const rows = await selectRows(withStatus(findInstances(viewer, filters), filters.status), filters.sort).limit(MAX_EXPORT + 1);
   if (rows.length > MAX_EXPORT) {
-    throw new AppError(400, `An Excel file can hold at most ${MAX_EXPORT} requests. Choose a shorter period or another filter.`);
+    throw new AppError(400, 'An Excel file can hold at most {limit} requests. Choose a shorter period or another filter.', { limit: MAX_EXPORT });
   }
 
   const text = (value) => ({ type: 'text', value });

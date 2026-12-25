@@ -166,7 +166,7 @@ export function RequestList({ title, description, users, rowActions }: RequestLi
 
   const exportMutation = useMutation({
     mutationFn: () => exportRequests(filters),
-    onSuccess: (file) => saveFile(file, `${t('requests')}-${new Date().toLocaleDateString('en-CA')}.xlsx`),
+    onSuccess: (file) => saveFile(file, `requests-${new Date().toLocaleDateString('en-CA')}.xlsx`),
   });
 
   const pageCount = data ? Math.max(1, Math.ceil(data.total / PAGE_SIZE)) : 1;

@@ -1,5 +1,6 @@
 const express = require('express');
 const rateLimit = require('express-rate-limit');
+const { sendError } = require('../i18n');
 const { login, requestPasswordReset, resetPassword } = require('../services/authService');
 
 const router = express.Router();
@@ -11,7 +12,7 @@ const loginLimiter = rateLimit({
   skipSuccessfulRequests: true,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Too many login attempts, please try again later' },
+  handler: (req, res) => sendError(req, res, 429, 'Too many login attempts, please try again later'),
 });
 
 const forgotPasswordLimiter = rateLimit({
@@ -19,7 +20,7 @@ const forgotPasswordLimiter = rateLimit({
   max: 10,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Too many password reset requests, please try again later' },
+  handler: (req, res) => sendError(req, res, 429, 'Too many password reset requests, please try again later'),
 });
 
 router.post('/login', loginLimiter, async (req, res, next) => {

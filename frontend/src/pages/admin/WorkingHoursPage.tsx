@@ -4,20 +4,21 @@ import { ApiError } from '../../api/client';
 import { Holiday, saveWorkingHours, useWorkingHours, WORKING_HOURS_KEY, WorkingHours } from '../../api/workingHours';
 import { describeInWorkingDays } from '../../utils/workingHours';
 import { Button, Field, InlineError, Input, PageHeader, Panel, Select, Spinner } from '../../components/ui';
+import { locale, t } from '../../i18n';
 
 const WEEK = [
-  { day: 1, name: 'Monday' },
-  { day: 2, name: 'Tuesday' },
-  { day: 3, name: 'Wednesday' },
-  { day: 4, name: 'Thursday' },
-  { day: 5, name: 'Friday' },
-  { day: 6, name: 'Saturday' },
-  { day: 0, name: 'Sunday' },
+  { day: 1, name: t('Monday') },
+  { day: 2, name: t('Tuesday') },
+  { day: 3, name: t('Wednesday') },
+  { day: 4, name: t('Thursday') },
+  { day: 5, name: t('Friday') },
+  { day: 6, name: t('Saturday') },
+  { day: 0, name: t('Sunday') },
 ];
 
 // Shown as the person would write it; noon avoids slipping into the day before.
 function formatDate(date: string): string {
-  return new Date(`${date}T12:00:00`).toLocaleDateString(undefined, {
+  return new Date(`${date}T12:00:00`).toLocaleDateString(locale(), {
     weekday: 'short',
     year: 'numeric',
     month: 'short',
@@ -31,11 +32,11 @@ export function WorkingHoursPage() {
   return (
     <div className="min-w-0 max-w-2xl">
       <PageHeader
-        title="Working hours"
-        description="When this is on, deadlines count only your working hours. Nights, days off and holidays are skipped, and nobody is reminded on a day off."
+        title={t('Working hours')}
+        description={t('When this is on, deadlines count only your working hours. Nights, days off and holidays are skipped, and nobody is reminded on a day off.')}
       />
       {isLoading && <Spinner />}
-      {error && <InlineError>Failed to load the working hours.</InlineError>}
+      {error && <InlineError>{t('Failed to load the working hours.')}</InlineError>}
       {data && <WorkingHoursForm saved={data} />}
     </div>
   );
@@ -73,7 +74,7 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
   }
 
   function changeHolidays(next: Holiday[]) {
-    setMessage({ isError: false, text: 'Press Save to keep your changes.' });
+    setMessage({ isError: false, text: t('Press Save to keep your changes.') });
     setHolidays(next);
   }
 
@@ -88,10 +89,12 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
       setNewHoliday({ date: '', name: '' });
       queryClient.setQueryData(WORKING_HOURS_KEY, result);
       const moved =
-        movedDocuments === 1 ? ' 1 running document has a new deadline.' : ` ${movedDocuments} running documents have a new deadline.`;
-      setMessage({ isError: false, text: `Saved.${movedDocuments > 0 ? moved : ''}` });
+        movedDocuments === 1
+          ? t('1 running document has a new deadline.')
+          : t('{count} running documents have a new deadline.', { count: movedDocuments });
+      setMessage({ isError: false, text: movedDocuments > 0 ? `${t('Saved.')} ${moved}` : t('Saved.') });
     } catch (err) {
-      setMessage({ isError: true, text: err instanceof ApiError ? err.message : 'Failed to save the working hours' });
+      setMessage({ isError: true, text: err instanceof ApiError ? err.message : t('Failed to save the working hours') });
     } finally {
       setIsSaving(false);
     }
@@ -99,7 +102,7 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
 
   return (
     <form onSubmit={handleSubmit} className="space-y-5">
-      <Panel title="Working time">
+      <Panel title={t('Working time')}>
         <label className="mb-4 flex min-h-11 items-center gap-2 font-medium text-ink sm:min-h-0">
           <input
             type="checkbox"
@@ -109,15 +112,15 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
               setEnabled(e.target.checked);
             }}
           />
-          Count only working hours for deadlines
+          {t('Count only working hours for deadlines')}
         </label>
         {enabled && days.length > 0 && days.every(({ from, to }) => from && to) && (
           <p className="mb-4 rounded-control bg-status-due-bg px-3 py-2 text-status-due">
-            With these hours, a limit of 24 hours is {describeInWorkingDays(24, days)}. Check the limits in your workflows.
+            {t('With these hours, a limit of 24 hours is {days}. Check the limits in your workflows.', { days: describeInWorkingDays(24, days) })}
           </p>
         )}
 
-        <Field label="Time zone">
+        <Field label={t('Time zone')}>
           <Select
             value={timeZone}
             onChange={(e) => {
@@ -134,7 +137,7 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
         </Field>
 
         <fieldset className="min-w-0 divide-y divide-rule sm:divide-y-0">
-          <legend className="mb-1 font-medium text-ink">Working days</legend>
+          <legend className="mb-1 font-medium text-ink">{t('Working days')}</legend>
           {week.map(({ day, name, isOpen, from, to }) => (
             <div key={day} className="flex flex-col gap-1 py-2 sm:flex-row sm:items-center sm:gap-3 sm:py-1">
               <label className="flex min-h-11 items-center gap-2 sm:min-h-0 sm:w-32">
@@ -146,17 +149,17 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
                   type="time"
                   required
                   disabled={!isOpen}
-                  aria-label={`${name} from`}
+                  aria-label={t('{day} from', { day: name })}
                   value={from}
                   onChange={(e) => changeDay(day, { from: e.target.value })}
                   className="min-w-0 sm:w-36"
                 />
-                <span className="text-muted">to</span>
+                <span className="text-muted">{t('to')}</span>
                 <Input
                   type="time"
                   required
                   disabled={!isOpen}
-                  aria-label={`${name} to`}
+                  aria-label={t('{day} to', { day: name })}
                   value={to}
                   onChange={(e) => changeDay(day, { to: e.target.value })}
                   className="min-w-0 sm:w-36"
@@ -167,9 +170,9 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
         </fieldset>
       </Panel>
 
-      <Panel title="Holidays">
+      <Panel title={t('Holidays')}>
         <div className="grid gap-x-3 sm:grid-cols-[11rem_1fr]">
-          <Field label="Date">
+          <Field label={t('Date')}>
             <Input
               type="date"
               max="9999-12-31"
@@ -177,7 +180,7 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
               onChange={(e) => setNewHoliday({ ...newHoliday, date: e.target.value })}
             />
           </Field>
-          <Field label="Name (optional)">
+          <Field label={t('Name (optional)')}>
             <Input
               type="text"
               maxLength={100}
@@ -195,10 +198,10 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
             setNewHoliday({ date: '', name: '' });
           }}
         >
-          Add holiday
+          {t('Add holiday')}
         </Button>
         {holidays.length === 0 ? (
-          <p className="mt-4 text-muted">No holidays yet.</p>
+          <p className="mt-4 text-muted">{t('No holidays yet.')}</p>
         ) : (
           <ul className="mt-4 max-h-72 divide-y divide-rule overflow-y-auto border-t border-rule">
             {holidays.map((holiday) => (
@@ -211,10 +214,10 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
                   type="button"
                   variant="danger-ghost"
                   className="shrink-0"
-                  aria-label={`Remove ${formatDate(holiday.date)}`}
+                  aria-label={t('Remove {name}', { name: formatDate(holiday.date) })}
                   onClick={() => changeHolidays(holidays.filter((other) => other.date !== holiday.date))}
                 >
-                  Remove
+                  {t('Remove')}
                 </Button>
               </li>
             ))}
@@ -232,9 +235,9 @@ function WorkingHoursForm({ saved }: { saved: WorkingHours }) {
         ))}
       <div>
         <Button type="submit" loading={isSaving}>
-          {isSaving ? 'Saving...' : 'Save'}
+          {isSaving ? t('Saving...') : t('Save')}
         </Button>
-        <p className="mt-2 text-xs text-muted">Saving also moves the deadlines of documents that are already running.</p>
+        <p className="mt-2 text-xs text-muted">{t('Saving also moves the deadlines of documents that are already running.')}</p>
       </div>
     </form>
   );

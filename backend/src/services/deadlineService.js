@@ -18,11 +18,6 @@ function needingNotice(conn) {
     .whereRaw(`((${NEEDS_REMINDER}) OR (${NEEDS_OVERDUE_NOTICE}))`);
 }
 
-function inHours(milliseconds) {
-  const hours = Math.max(1, Math.round(milliseconds / (3600 * 1000)));
-  return hours === 1 ? '1 hour' : `${hours} hours`;
-}
-
 // The person chosen on the stage, unless they are away or are themselves the
 // one who is late; then the administrators.
 async function listEscalationContacts(tenantId, stage, lateUserIds, trx) {
@@ -51,7 +46,8 @@ function sendNotice({ id, tenant_id: tenantId }) {
       ticket: formatTicket(instance),
       // Hours left would include nights and days off, so companies with
       // working hours are given the date.
-      due: hasWorkingHours ? `on ${formatMoment(due.stage_due_at, timeZone)} (${timeZone})` : `in about ${inHours(timeLeft)}`,
+      due: hasWorkingHours ? `${formatMoment(due.stage_due_at, timeZone)} (${timeZone})` : null,
+      hoursLeft: Math.max(1, Math.round(timeLeft / (3600 * 1000))),
     };
     const markSent = (column) =>
       trx('workflow_instances').where({ tenant_id: tenantId, id }).update({ [column]: trx.ref('stage_due_at') });

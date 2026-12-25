@@ -1,7 +1,9 @@
+import { t } from '../../i18n';
+
 export function AuditTimeline<T extends { id: string | number }>({
   entries,
   render,
-  emptyText = 'No activity yet.',
+  emptyText = t('No activity yet.'),
 }: {
   entries: T[];
   render: (entry: T) => { actor?: string; action: string; at: string; note?: string | null };

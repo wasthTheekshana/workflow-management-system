@@ -3,6 +3,7 @@ import { ApiError } from '../api/client';
 import type { CreatedLeave, LeaveCover, LeaveInput } from '../api/leave';
 import type { VisibleUser } from '../api/users';
 import { Badge, Button, ConfirmSheet, Field, InlineError, Input, Select } from './ui';
+import { locale, t } from '../i18n';
 
 export const personName = (user: { full_name: string | null; email: string }) => user.full_name || user.email;
 
@@ -25,7 +26,7 @@ function today(): string {
 // Leave ends at midnight after its last day, so that day is a moment earlier.
 function formatPeriod(cover: LeaveCover): string {
   const lastDay = new Date(new Date(cover.ends_at).getTime() - 1);
-  return `${new Date(cover.starts_at).toLocaleDateString()} – ${lastDay.toLocaleDateString()}`;
+  return `${new Date(cover.starts_at).toLocaleDateString(locale())} – ${lastDay.toLocaleDateString(locale())}`;
 }
 
 interface LeaveFormProps {
@@ -59,7 +60,7 @@ export function LeaveForm({ colleagues, people, onCreate }: LeaveFormProps) {
       setFirstDay('');
       setLastDay('');
     } catch (err) {
-      setError(errorText(err, 'Failed to save the leave'));
+      setError(errorText(err, t('Failed to save the leave')));
     } finally {
       setIsSaving(false);
     }
@@ -77,21 +78,21 @@ export function LeaveForm({ colleagues, people, onCreate }: LeaveFormProps) {
   return (
     <form onSubmit={handleSubmit}>
       {people && (
-        <Field label="Person on leave">
+        <Field label={t('Person on leave')}>
           <Select required value={userId} onChange={(e) => setUserId(e.target.value)}>
-            <option value="">Choose a person</option>
+            <option value="">{t('Choose a person')}</option>
             {options(people, delegateId)}
           </Select>
         </Field>
       )}
-      <Field label="Covered by">
+      <Field label={t('Covered by')}>
         <Select required value={delegateId} onChange={(e) => setDelegateId(e.target.value)}>
-          <option value="">Choose a colleague</option>
+          <option value="">{t('Choose a colleague')}</option>
           {options(colleagues, userId)}
         </Select>
       </Field>
       <div className="grid gap-x-3 sm:grid-cols-2">
-        <Field label="First day">
+        <Field label={t('First day')}>
           <Input
             type="date"
             required
@@ -101,7 +102,7 @@ export function LeaveForm({ colleagues, people, onCreate }: LeaveFormProps) {
             onChange={(e) => setFirstDay(e.target.value)}
           />
         </Field>
-        <Field label="Last day">
+        <Field label={t('Last day')}>
           <Input
             type="date"
             required
@@ -119,17 +120,18 @@ export function LeaveForm({ colleagues, people, onCreate }: LeaveFormProps) {
       )}
       {created && (
         <p role="status" className="mb-4 rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">
-          Leave saved. The colleague has been notified.
+          {t('Leave saved. The colleague has been notified.')}
         </p>
       )}
       {created && created.leftWithoutCover.length > 0 && (
         <p role="status" className="mb-4 rounded-control bg-status-due-bg px-3 py-2 text-status-due">
-          The person on leave was covering for {created.leftWithoutCover.map(personName).join(', ')} during this time. Those
-          colleagues need someone else.
+          {t('The person on leave was covering for {names} during this time. Those colleagues need someone else.', {
+            names: created.leftWithoutCover.map(personName).join(', '),
+          })}
         </p>
       )}
       <Button type="submit" loading={isSaving}>
-        {isSaving ? 'Saving...' : 'Save leave'}
+        {isSaving ? t('Saving...') : t('Save leave')}
       </Button>
     </form>
   );
@@ -155,7 +157,7 @@ export function LeaveList({ covers, describe, onEnd }: LeaveListProps) {
     try {
       await onEnd(cover.id);
     } catch (err) {
-      setError(errorText(err, 'Failed to end the leave'));
+      setError(errorText(err, t('Failed to end the leave')));
     } finally {
       setEndingId(null);
     }
@@ -175,11 +177,11 @@ export function LeaveList({ covers, describe, onEnd }: LeaveListProps) {
               <span className="font-medium text-ink">{describe(cover)}</span>
               <span className="mt-0.5 flex flex-wrap items-center gap-2 text-muted">
                 {formatPeriod(cover)}
-                {hasStarted(cover) && <Badge tone="approved">Active now</Badge>}
+                {hasStarted(cover) && <Badge tone="approved">{t('Active now')}</Badge>}
               </span>
               {!cover.delegate.is_active && (
                 <span className="block text-status-due">
-                  {personName(cover.delegate)} is deactivated, so nobody is covering.
+                  {t('{name} is deactivated, so nobody is covering.', { name: personName(cover.delegate) })}
                 </span>
               )}
             </div>
@@ -191,7 +193,7 @@ export function LeaveList({ covers, describe, onEnd }: LeaveListProps) {
                 onClick={() => setToEnd(cover)}
                 disabled={endingId === cover.id}
               >
-                {hasStarted(cover) ? 'End now' : 'Cancel'}
+                {hasStarted(cover) ? t('End now') : t('Cancel')}
               </Button>
             )}
           </li>
@@ -200,9 +202,9 @@ export function LeaveList({ covers, describe, onEnd }: LeaveListProps) {
 
       <ConfirmSheet
         open={toEnd !== null}
-        title={toEnd && hasStarted(toEnd) ? 'End leave' : 'Cancel leave'}
-        message={`${toEnd && hasStarted(toEnd) ? 'End this leave now?' : 'Cancel this leave?'} The cover stops at once.`}
-        confirmLabel={toEnd && hasStarted(toEnd) ? 'End now' : 'Cancel leave'}
+        title={toEnd && hasStarted(toEnd) ? t('End leave') : t('Cancel leave')}
+        message={toEnd && hasStarted(toEnd) ? t('End this leave now? The cover stops at once.') : t('Cancel this leave? The cover stops at once.')}
+        confirmLabel={toEnd && hasStarted(toEnd) ? t('End now') : t('Cancel leave')}
         destructive
         onCancel={() => setToEnd(null)}
         onConfirm={() => toEnd && handleEnd(toEnd)}

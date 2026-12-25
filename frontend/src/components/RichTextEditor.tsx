@@ -1,6 +1,7 @@
 import { MutableRefObject, useEffect, useRef } from 'react';
 import { EditorContent, useEditor } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
+import { t } from '../i18n';
 
 interface RichTextEditorProps {
   title: string;
@@ -52,7 +53,7 @@ export function RichTextEditor({ title, initialContent, editable, saving, locked
   return (
     <div className="flex h-full flex-col rounded-panel border border-rule bg-surface">
       <div className="flex items-center justify-between gap-1 overflow-x-auto border-b border-rule p-2">
-        <span className="px-2 text-sm font-medium text-ink">{editable ? 'Editing' : 'Viewing'}: {title}</span>
+        <span className="px-2 text-sm font-medium text-ink">{editable ? t('Editing') : t('Viewing')}: {title}</span>
         {editable && onSave && (
           <button
             type="button"
@@ -60,7 +61,7 @@ export function RichTextEditor({ title, initialContent, editable, saving, locked
             disabled={saving || locked}
             className="min-h-11 min-w-11 shrink-0 rounded-control bg-accent px-3 text-sm font-medium text-white hover:bg-accent-hover disabled:cursor-not-allowed disabled:opacity-50 sm:min-h-8 sm:min-w-8"
           >
-            {saving ? 'Saving...' : 'Save'}
+            {saving ? t('Saving...') : t('Save')}
           </button>
         )}
       </div>

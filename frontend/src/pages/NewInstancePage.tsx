@@ -16,6 +16,7 @@ import { FormAnswers } from '../components/form/FormAnswers';
 import { FormFields } from '../components/form/FormFields';
 import { FormDraft, readForm } from '../utils/form';
 import { Button, Field, InlineError, Input, PageHeader, Panel, Select, Spinner } from '../components/ui';
+import { t } from '../i18n';
 
 type StartMode = 'existing' | 'own-document';
 
@@ -74,7 +75,7 @@ export function NewInstancePage() {
       // the answers already given.
       await queryClient.invalidateQueries({ queryKey: ['startableDocumentTypes'] });
       if (err instanceof ApiError && (err.status === 400 || err.status === 409)) goTo(2);
-      setError(err instanceof ApiError ? err.message : 'Failed to start document');
+      setError(err instanceof ApiError ? err.message : t('Failed to start document'));
     },
   });
 
@@ -88,7 +89,7 @@ export function NewInstancePage() {
         stages: ownStageRows.map(toStageInput),
       }),
     onSuccess: (instance) => navigate(`/instances/${instance.id}`),
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to start document'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to start document')),
   });
 
   function handleExistingSubmit() {
@@ -124,7 +125,7 @@ export function NewInstancePage() {
         : canSubmitOwnDocument;
   const canSubmit = mode === 'existing' ? canSubmitExisting : canSubmitOwnDocument;
   const isSubmitting = mode === 'existing' ? startMutation.isPending : startFromOwnDocumentMutation.isPending;
-  const stagesMessage = 'Give every stage a name and choose who handles it.';
+  const stagesMessage = t('Give every stage a name and choose who handles it.');
 
   function goTo(next: 1 | 2 | 3) {
     setStep(next);
@@ -149,16 +150,19 @@ export function NewInstancePage() {
   function assigneeLabel(row: StageRow) {
     if (row.assigneeType === 'user') {
       const u = visibleUsers?.find((x) => x.id === row.assigneeId);
-      return `Person: ${u ? u.full_name || u.email : 'Unknown'}`;
+      return t('Person: {name}', { name: u ? u.full_name || u.email : t('Unknown') });
     }
     const g = visibleGroups?.find((x) => x.id === row.assigneeId);
-    return `Group: ${g ? g.name : 'Unknown'}${row.assigneeGroupLevel ? `, level ${row.assigneeGroupLevel}` : ', any level'}`;
+    const name = g ? g.name : t('Unknown');
+    return row.assigneeGroupLevel
+      ? t('Group: {name}, level {level}', { name, level: row.assigneeGroupLevel })
+      : t('Group: {name}, any level', { name });
   }
 
   function renderStageReview(rows: StageRow[]) {
     return (
       <div>
-        <dt className="text-sm text-muted">Approval stages</dt>
+        <dt className="text-sm text-muted">{t('Approval stages')}</dt>
         <dd>
           <ol className="mt-1 list-decimal space-y-1 pl-5">
             {rows.map((row, i) => (
@@ -184,9 +188,9 @@ export function NewInstancePage() {
 
   return (
     <div className="pb-28 sm:pb-0">
-      <PageHeader title="Start document" description="Choose a type, add details, then submit for review." />
-      <ol className="mb-5 flex max-w-2xl gap-2" aria-label="Progress">
-        {['Type', 'Details', 'Review'].map((label, i) => (
+      <PageHeader title={t('Start document')} description={t('Choose a type, add details, then submit for review.')} />
+      <ol className="mb-5 flex max-w-2xl gap-2" aria-label={t('Progress')}>
+        {[t('Type'), t('Details'), t('Review')].map((label, i) => (
           <li
             key={label}
             aria-current={step === i + 1 ? 'step' : undefined}
@@ -197,15 +201,15 @@ export function NewInstancePage() {
         ))}
       </ol>
 
-      {isLoading && <Spinner label="Loading document types" />}
+      {isLoading && <Spinner label={t('Loading document types')} />}
       {typesFailed && (
         <div className="mb-3 max-w-2xl">
-          <InlineError>Document types could not be loaded. Refresh the page to try again.</InlineError>
+          <InlineError>{t('Document types could not be loaded. Refresh the page to try again.')}</InlineError>
         </div>
       )}
       {(usersFailed || groupsFailed) && (
         <div className="mb-3 max-w-2xl">
-          <InlineError>The list of people and groups could not be loaded. Refresh the page to try again.</InlineError>
+          <InlineError>{t('The list of people and groups could not be loaded. Refresh the page to try again.')}</InlineError>
         </div>
       )}
       {error && (
@@ -219,10 +223,10 @@ export function NewInstancePage() {
           {step === 1 && (
             <>
               <fieldset className="mb-4">
-                <legend className="mb-1 font-medium text-ink">How do you want to start?</legend>
+                <legend className="mb-1 font-medium text-ink">{t('How do you want to start?')}</legend>
                 <label className={radioLabel}>
                   <input type="radio" name="startMode" checked={mode === 'existing'} onChange={() => setMode('existing')} />
-                  Use an existing document type
+                  {t('Use an existing document type')}
                 </label>
                 <label className={radioLabel}>
                   <input
@@ -231,11 +235,11 @@ export function NewInstancePage() {
                     checked={mode === 'own-document'}
                     onChange={() => setMode('own-document')}
                   />
-                  Start from my own document
+                  {t('Start from my own document')}
                 </label>
               </fieldset>
               {mode === 'existing' ? (
-                <Field label="Document type" error={attempted && !documentTypeId ? 'Choose a document type' : null}>
+                <Field label={t('Document type')} error={attempted && !documentTypeId ? t('Choose a document type') : null}>
                   <Select
                     value={documentTypeId}
                     onChange={(e) => {
@@ -243,19 +247,19 @@ export function NewInstancePage() {
                       setStageRows([emptyStageRow()]);
                     }}
                   >
-                    <option value="">Select a document type</option>
+                    <option value="">{t('Select a document type')}</option>
                     {documentTypes?.map((dt) => {
                       const isEmpty = !dt.template_file_id && dt.form_fields.length === 0;
                       return (
                         <option key={dt.id} value={dt.id} disabled={isEmpty}>
-                          {isEmpty ? `${dt.name} (has no questions yet)` : dt.name}
+                          {isEmpty ? t('{name} (has no questions yet)', { name: dt.name }) : dt.name}
                         </option>
                       );
                     })}
                   </Select>
                 </Field>
               ) : (
-                <p className="text-muted">Next you will name the document, add its content, and set who approves it.</p>
+                <p className="text-muted">{t('Next you will name the document, add its content, and set who approves it.')}</p>
               )}
             </>
           )}
@@ -288,8 +292,9 @@ export function NewInstancePage() {
                 </>
               ) : !hasForm && (
                 <p className="text-muted">
-                  {selectedDocumentType?.name ?? 'This document type'} follows a fixed workflow, so there is nothing more to
-                  add. Continue to review.
+                  {t('{name} follows a fixed workflow, so there is nothing more to add. Continue to review.', {
+                    name: selectedDocumentType?.name ?? t('This document type'),
+                  })}
                 </p>
               )}
             </>
@@ -297,12 +302,12 @@ export function NewInstancePage() {
 
           {step === 2 && mode === 'own-document' && (
             <>
-              <Field label="Document title" error={attempted && ownName.trim().length === 0 ? 'Enter a document title' : null}>
+              <Field label={t('Document title')} error={attempted && ownName.trim().length === 0 ? t('Enter a document title') : null}>
                 <Input type="text" value={ownName} onChange={(e) => setOwnName(e.target.value)} />
               </Field>
 
               <fieldset className="mb-4">
-                <legend className="mb-1 font-medium text-ink">Content</legend>
+                <legend className="mb-1 font-medium text-ink">{t('Content')}</legend>
                 <label className={radioLabel}>
                   <input
                     type="radio"
@@ -310,7 +315,7 @@ export function NewInstancePage() {
                     checked={ownContentFormat === 'docx'}
                     onChange={() => setOwnContentFormat('docx')}
                   />
-                  Upload a Word document
+                  {t('Upload a Word document')}
                 </label>
                 <label className={radioLabel}>
                   <input
@@ -319,22 +324,22 @@ export function NewInstancePage() {
                     checked={ownContentFormat === 'richtext'}
                     onChange={() => setOwnContentFormat('richtext')}
                   />
-                  Write rich text
+                  {t('Write rich text')}
                 </label>
               </fieldset>
 
               {ownContentFormat === 'docx' ? (
                 <Field
-                  label="File"
-                  hint={ownFile ? `Selected: ${ownFile.name}` : 'Word documents (.docx) only.'}
-                  error={attempted && !ownFile ? 'Choose a .docx file to upload' : null}
+                  label={t('File')}
+                  hint={ownFile ? t('Selected: {name}', { name: ownFile.name }) : t('Word documents (.docx) only.')}
+                  error={attempted && !ownFile ? t('Choose a .docx file to upload') : null}
                 >
                   <Input type="file" accept=".docx" onChange={(e) => setOwnFile(e.target.files?.[0] ?? null)} />
                 </Field>
               ) : (
                 <div className="mb-4" style={{ minHeight: '30vh' }}>
                   <RichTextEditor
-                    title={ownName || 'New document'}
+                    title={ownName || t('New document')}
                     initialContent={ownContent}
                     editable
                     onChange={setOwnContent}
@@ -363,12 +368,12 @@ export function NewInstancePage() {
               {mode === 'existing' ? (
                 <>
                   <div>
-                    <dt className="text-sm text-muted">Document type</dt>
+                    <dt className="text-sm text-muted">{t('Document type')}</dt>
                     <dd className="break-words font-medium text-ink">{selectedDocumentType?.name}</dd>
                   </div>
                   {hasForm && (
                     <div>
-                      <dt className="mb-2 text-sm text-muted">Your answers</dt>
+                      <dt className="mb-2 text-sm text-muted">{t('Your answers')}</dt>
                       <dd className="rounded-control border border-rule p-4">
                         <FormAnswers fields={formFields} values={form.values} />
                       </dd>
@@ -378,21 +383,21 @@ export function NewInstancePage() {
                     renderStageReview(stageRows)
                   ) : (
                     <div>
-                      <dt className="text-sm text-muted">Approval stages</dt>
-                      <dd>Set by the workflow of this document type.</dd>
+                      <dt className="text-sm text-muted">{t('Approval stages')}</dt>
+                      <dd>{t('Set by the workflow of this document type.')}</dd>
                     </div>
                   )}
                 </>
               ) : (
                 <>
                   <div>
-                    <dt className="text-sm text-muted">Document title</dt>
+                    <dt className="text-sm text-muted">{t('Document title')}</dt>
                     <dd className="font-medium text-ink">{ownName}</dd>
                   </div>
                   <div>
-                    <dt className="text-sm text-muted">Content</dt>
+                    <dt className="text-sm text-muted">{t('Content')}</dt>
                     <dd>
-                      {ownContentFormat === 'docx' ? `Word document: ${ownFile?.name ?? ''}` : 'Rich text written in the editor'}
+                      {ownContentFormat === 'docx' ? t('Word document: {name}', { name: ownFile?.name ?? '' }) : t('Rich text written in the editor')}
                     </dd>
                   </div>
                   {renderStageReview(ownStageRows)}
@@ -405,16 +410,16 @@ export function NewInstancePage() {
         <div className="sticky bottom-0 -mx-4 mt-4 flex max-w-2xl gap-2 border-t border-rule bg-surface px-4 py-3 pb-safe sm:static sm:mx-0 sm:border-0 sm:bg-transparent sm:px-0">
           {step > 1 && (
             <Button type="button" variant="secondary" disabled={isSubmitting} onClick={() => goTo((step - 1) as 1 | 2)}>
-              Back
+              {t('Back')}
             </Button>
           )}
           {step < 3 ? (
             <Button type="button" onClick={handleContinue} aria-disabled={!canAdvance || undefined}>
-              Continue
+              {t('Continue')}
             </Button>
           ) : (
             <Button type="button" loading={isSubmitting} disabled={!canSubmit} onClick={handleSubmit}>
-              Submit for review
+              {t('Submit for review')}
             </Button>
           )}
         </div>

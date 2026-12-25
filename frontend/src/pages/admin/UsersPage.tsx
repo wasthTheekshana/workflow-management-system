@@ -4,6 +4,7 @@ import { AdminUser, createUser, listUsers, setUserActive } from '../../api/users
 import { ApiError } from '../../api/client';
 import { useAuth } from '../../context/AuthContext';
 import { Badge, Button, Column, ConfirmSheet, DataTable, EmptyState, Field, InlineError, Input, PageHeader, Sheet, Spinner } from '../../components/ui';
+import { t } from '../../i18n';
 
 export function UsersPage() {
   const queryClient = useQueryClient();
@@ -28,23 +29,25 @@ export function UsersPage() {
       setSheetOpen(false);
       queryClient.invalidateQueries({ queryKey: ['users'] });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create user'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to create user')),
   });
 
   const activeMutation = useMutation({
     mutationFn: ({ user, isActive }: { user: AdminUser; isActive: boolean }) => setUserActive(user.id, isActive),
     onSuccess: ({ blockedInstanceCount }, { user }) => {
       queryClient.invalidateQueries({ queryKey: ['users'] });
-      queryClient.invalidateQueries({ queryKey: ['users'] });
       if (blockedInstanceCount > 0) {
         setListMessage({
           kind: 'warning',
-          text: `${blockedInstanceCount} running document(s) were waiting on ${user.full_name || user.email}. Reassign them from All requests.`,
+          text: t('{count} running document(s) were waiting on {name}. Reassign them from All requests.', {
+            count: blockedInstanceCount,
+            name: user.full_name || user.email,
+          }),
         });
       }
     },
     onError: (err) =>
-      setListMessage({ kind: 'error', text: err instanceof ApiError ? err.message : 'Failed to update user' }),
+      setListMessage({ kind: 'error', text: err instanceof ApiError ? err.message : t('Failed to update user') }),
   });
 
   function handleSetActive(user: AdminUser, isActive: boolean) {
@@ -65,21 +68,21 @@ export function UsersPage() {
   }
 
   const columns: Column<AdminUser>[] = [
-    { key: 'name', header: 'Name', primary: true, cell: (u) => <span className={`break-words ${u.is_active ? '' : 'text-muted'}`}>{u.full_name || u.email}</span> },
-    { key: 'email', header: 'Email', cell: (u) => <span className="break-words text-muted">{u.email}</span> },
-    { key: 'role', header: 'Role', cell: (u) => (u.is_admin ? <Badge tone="progress">Admin</Badge> : <span className="text-muted">User</span>) },
+    { key: 'name', header: t('Name'), primary: true, cell: (u) => <span className={`break-words ${u.is_active ? '' : 'text-muted'}`}>{u.full_name || u.email}</span> },
+    { key: 'email', header: t('Email'), cell: (u) => <span className="break-words text-muted">{u.email}</span> },
+    { key: 'role', header: t('Role'), cell: (u) => (u.is_admin ? <Badge tone="progress">{t('Admin')}</Badge> : <span className="text-muted">{t('User')}</span>) },
     {
       key: 'status',
-      header: 'Status',
-      cell: (u) => (u.is_active ? <Badge tone="approved">Active</Badge> : <Badge tone="neutral">Deactivated</Badge>),
+      header: t('Status'),
+      cell: (u) => (u.is_active ? <Badge tone="approved">{t('Active')}</Badge> : <Badge tone="neutral">{t('Deactivated')}</Badge>),
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: t('Actions'),
       align: 'right',
       cell: (u) =>
         u.id === decoded?.userId ? (
-          <span className="text-muted">You</span>
+          <span className="text-muted">{t('You')}</span>
         ) : (
           <Button
             type="button"
@@ -87,7 +90,7 @@ export function UsersPage() {
             disabled={activeMutation.isPending}
             onClick={() => (u.is_active ? setUserToDeactivate(u) : handleSetActive(u, true))}
           >
-            {u.is_active ? 'Deactivate' : 'Reactivate'}
+            {u.is_active ? t('Deactivate') : t('Reactivate')}
           </Button>
         ),
     },
@@ -95,13 +98,13 @@ export function UsersPage() {
 
   const addButton = (
     <Button type="button" onClick={openCreate}>
-      Add user
+      {t('Add user')}
     </Button>
   );
 
   return (
     <div className="min-w-0">
-      <PageHeader title="Users" description="People who can sign in and be assigned work." actions={addButton} />
+      <PageHeader title={t('Users')} description={t('People who can sign in and be assigned work.')} actions={addButton} />
 
       {listMessage && (
         <div className="mb-4">
@@ -116,21 +119,23 @@ export function UsersPage() {
       )}
 
       {isLoading && <Spinner />}
-      {loadError && <InlineError>Users could not be loaded. Refresh to try again.</InlineError>}
+      {loadError && <InlineError>{t('Users could not be loaded. Refresh to try again.')}</InlineError>}
       {users && (
         <DataTable
           rows={users}
           rowKey={(u) => String(u.id)}
           columns={columns}
-          empty={<EmptyState title="No users yet" hint="Add the first user to get started." action={addButton} />}
+          empty={<EmptyState title={t('No users yet')} hint={t('Add the first user to get started.')} action={addButton} />}
         />
       )}
 
       <ConfirmSheet
         open={userToDeactivate !== null}
-        title="Deactivate user"
-        message={`Deactivate ${userToDeactivate?.full_name || userToDeactivate?.email}? They will be signed out and unable to log in.`}
-        confirmLabel="Deactivate"
+        title={t('Deactivate user')}
+        message={t('Deactivate {name}? They will be signed out and unable to log in.', {
+          name: userToDeactivate?.full_name || userToDeactivate?.email || '',
+        })}
+        confirmLabel={t('Deactivate')}
         destructive
         onCancel={() => setUserToDeactivate(null)}
         onConfirm={() => userToDeactivate && handleSetActive(userToDeactivate, false)}
@@ -138,32 +143,32 @@ export function UsersPage() {
 
       <Sheet
         open={sheetOpen}
-        title="Add user"
+        title={t('Add user')}
         onClose={() => { setSheetOpen(false); setError(null); }}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => { setSheetOpen(false); setError(null); }}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" form="create-user-form" loading={createMutation.isPending}>
-              Create user
+              {t('Create user')}
             </Button>
           </>
         }
       >
         <form id="create-user-form" onSubmit={handleSubmit}>
-          <Field label="Email">
+          <Field label={t('Email')}>
             <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
-          <Field label="Full name">
+          <Field label={t('Full name')}>
             <Input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} />
           </Field>
-          <Field label="Password">
+          <Field label={t('Password')}>
             <Input type="password" required minLength={8} value={password} onChange={(e) => setPassword(e.target.value)} />
           </Field>
           <label className="mb-4 flex min-h-11 items-center gap-2 sm:min-h-0">
             <input type="checkbox" checked={isAdmin} onChange={(e) => setIsAdmin(e.target.checked)} />
-            Admin
+            {t('Admin')}
           </label>
           {error && <InlineError>{error}</InlineError>}
         </form>

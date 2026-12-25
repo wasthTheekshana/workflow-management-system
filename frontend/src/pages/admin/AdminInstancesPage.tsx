@@ -52,7 +52,7 @@ export function AdminInstancesPage() {
       closeReassignModal();
     },
     onError: (err) => {
-      setModalError(err instanceof ApiError ? err.message : 'Failed to reassign instance');
+      setModalError(err instanceof ApiError ? err.message : t('Failed to reassign instance'));
     },
   });
 
@@ -66,7 +66,7 @@ export function AdminInstancesPage() {
       setCancelModalError(null);
     },
     onError: (err) => {
-      setCancelModalError(err instanceof ApiError ? err.message : 'Failed to cancel instance');
+      setCancelModalError(err instanceof ApiError ? err.message : t('Failed to cancel instance'));
     },
   });
 
@@ -144,14 +144,14 @@ export function AdminInstancesPage() {
         open={reassigningInstance !== null}
         title={
           reassigningInstance
-            ? `Reassign Instance ${formatTicket(reassigningInstance.ticket_number)}`
-            : 'Reassign Instance'
+            ? t('Reassign Instance {ticket}', { ticket: formatTicket(reassigningInstance.ticket_number) })
+            : t('Reassign Instance')
         }
         onClose={() => { if (!reassignMutation.isPending) closeReassignModal(); }}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={closeReassignModal} disabled={reassignMutation.isPending}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button
               type="submit"
@@ -159,7 +159,7 @@ export function AdminInstancesPage() {
               disabled={!targetUserId}
               loading={reassignMutation.isPending}
             >
-              {reassignMutation.isPending ? 'Reassigning...' : 'Confirm Reassignment'}
+              {reassignMutation.isPending ? t('Reassigning...') : t('Confirm Reassignment')}
             </Button>
           </>
         }
@@ -167,17 +167,19 @@ export function AdminInstancesPage() {
         {reassigningInstance && (
           <form id="reassign-instance-form" onSubmit={handleReassignSubmit}>
             <p className="mb-4 break-words text-muted">
-              Document: {reassigningInstance.document_type_name} | Current Stage:{' '}
-              {reassigningInstance.currentStage?.name || 'N/A'}
+              {t('Document: {name} | Current Stage: {stage}', {
+                name: reassigningInstance.document_type_name,
+                stage: reassigningInstance.currentStage?.name || '—',
+              })}
             </p>
             {isParallelStage && (
               <Field
-                label="Instead of"
-                hint="Several people decide this stage. Choose who is replaced, or add one more approver."
-                error={approversError ? 'The approvers could not be loaded. Close this and try again.' : null}
+                label={t('Instead of')}
+                hint={t('Several people decide this stage. Choose who is replaced, or add one more approver.')}
+                error={approversError ? t('The approvers could not be loaded. Close this and try again.') : null}
               >
                 <Select value={replacedUserId} onChange={(e) => setReplacedUserId(e.target.value)}>
-                  <option value="">Nobody: add one more approver</option>
+                  <option value="">{t('Nobody: add one more approver')}</option>
                   {approvers.filter((approver) => !approver.hasApproved).map((approver) => (
                     <option key={approver.id} value={approver.id}>
                       {nameOf(approver.id, approver.email)}
@@ -186,9 +188,9 @@ export function AdminInstancesPage() {
                 </Select>
               </Field>
             )}
-            <Field label="Target Assignee">
+            <Field label={t('Target Assignee')}>
               <Select required value={targetUserId} onChange={(e) => setTargetUserId(e.target.value)}>
-                <option value="">Select a user...</option>
+                <option value="">{t('Select a user...')}</option>
                 {users?.filter((u) => u.is_active).map((u) => (
                   <option key={u.id} value={u.id}>
                     {u.full_name ? `${u.full_name} (${u.email})` : u.email}
@@ -197,12 +199,12 @@ export function AdminInstancesPage() {
                 ))}
               </Select>
             </Field>
-            <Field label="Audit Reason / Comment (Optional)">
+            <Field label={t('Audit Reason / Comment (Optional)')}>
               <Textarea
                 rows={3}
                 value={reassignComment}
                 onChange={(e) => setReassignComment(e.target.value)}
-                placeholder="e.g., Reassigned due to team member PTO / workload rebalancing"
+                placeholder={t('e.g., Reassigned due to team member PTO / workload rebalancing')}
               />
             </Field>
             {modalError && <InlineError>{modalError}</InlineError>}
@@ -215,17 +217,17 @@ export function AdminInstancesPage() {
         open={cancellingInstance !== null}
         title={
           cancellingInstance
-            ? `Cancel Instance ${formatTicket(cancellingInstance.ticket_number)}`
-            : 'Cancel Instance'
+            ? t('Cancel Instance {ticket}', { ticket: formatTicket(cancellingInstance.ticket_number) })
+            : t('Cancel Instance')
         }
         onClose={() => { if (!cancelMutation.isPending) closeCancelModal(); }}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={closeCancelModal} disabled={cancelMutation.isPending}>
-              Keep Active
+              {t('Keep Active')}
             </Button>
             <Button type="submit" form="cancel-instance-form" variant="danger" loading={cancelMutation.isPending}>
-              {cancelMutation.isPending ? 'Cancelling...' : 'Confirm Cancellation'}
+              {cancelMutation.isPending ? t('Cancelling...') : t('Confirm Cancellation')}
             </Button>
           </>
         }
@@ -233,16 +235,18 @@ export function AdminInstancesPage() {
         {cancellingInstance && (
           <form id="cancel-instance-form" onSubmit={handleCancelSubmit}>
             <p className="mb-4 break-words text-muted">
-              Document: {cancellingInstance.document_type_name} | Submitter:{' '}
-              {cancellingInstance.creator_name || cancellingInstance.creator_email || 'User'}
+              {t('Document: {name} | Submitter: {person}', {
+                name: cancellingInstance.document_type_name,
+                person: cancellingInstance.creator_name || cancellingInstance.creator_email || t('User'),
+              })}
             </p>
-            <p className="mb-4">This workflow will be permanently terminated. The submitter will be notified.</p>
-            <Field label="Administrative Reason / Comment (Optional)">
+            <p className="mb-4">{t('This workflow will be permanently terminated. The submitter will be notified.')}</p>
+            <Field label={t('Administrative Reason / Comment (Optional)')}>
               <Textarea
                 rows={3}
                 value={cancelComment}
                 onChange={(e) => setCancelComment(e.target.value)}
-                placeholder="e.g., Compliance violation, duplicate submission, or cancelled upon user request"
+                placeholder={t('e.g., Compliance violation, duplicate submission, or cancelled upon user request')}
               />
             </Field>
             {cancelModalError && <InlineError>{cancelModalError}</InlineError>}

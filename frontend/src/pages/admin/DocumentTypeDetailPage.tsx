@@ -7,6 +7,7 @@ import { FormFields } from '../../components/form/FormFields';
 import { FormFieldsEditor, fromQuestionDraft, QuestionDraft, toQuestionDraft } from '../../components/form/FormFieldsEditor';
 import { FormDraft } from '../../utils/form';
 import { Button, InlineError, LinkButton, PageHeader, Panel, Spinner } from '../../components/ui';
+import { t } from '../../i18n';
 
 function FormEditor({ documentType }: { documentType: DocumentType }) {
   const queryClient = useQueryClient();
@@ -33,13 +34,13 @@ function FormEditor({ documentType }: { documentType: DocumentType }) {
 
   return (
     <div className="flex flex-col gap-5 lg:grid lg:grid-cols-2 lg:items-start">
-      <Panel title="Questions" className="min-w-0">
+      <Panel title={t('Questions')} className="min-w-0">
         <form onSubmit={handleSubmit}>
           <p className="mb-4 text-muted">
             {documentType.template_file_id
-              ? 'People answer these before they send the document. Leave it empty if the document is enough.'
-              : 'People answer these to send a request. It needs at least one question.'}{' '}
-            Requests already sent keep the questions they were sent with.
+              ? t('People answer these before they send the document. Leave it empty if the document is enough.')
+              : t('People answer these to send a request. It needs at least one question.')}{' '}
+            {t('Requests already sent keep the questions they were sent with.')}
           </p>
           <fieldset disabled={saveMutation.isPending} className="min-w-0">
             <FormFieldsEditor
@@ -52,28 +53,28 @@ function FormEditor({ documentType }: { documentType: DocumentType }) {
           </fieldset>
           {error && (
             <div className="mt-4">
-              <InlineError>{error instanceof ApiError ? error.message : 'The form could not be saved. Try again.'}</InlineError>
+              <InlineError>{error instanceof ApiError ? error.message : t('The form could not be saved. Try again.')}</InlineError>
             </div>
           )}
           <div className="mt-4 flex flex-wrap items-center gap-3 border-t border-rule pt-4">
             <Button type="submit" loading={saveMutation.isPending}>
-              Save form
+              {t('Save form')}
             </Button>
             <p role="status" className={state === 'saved' ? 'text-status-approved' : 'text-muted'}>
-              {state === 'saved' ? 'Form saved' : state === 'changed' ? 'Not saved yet' : ''}
+              {state === 'saved' ? t('Form saved') : state === 'changed' ? t('Not saved yet') : ''}
             </p>
           </div>
         </form>
       </Panel>
 
-      <Panel title="Preview" className="min-w-0">
+      <Panel title={t('Preview')} className="min-w-0">
         {questions.length === 0 ? (
-          <p className="text-muted">The form appears here as you add questions.</p>
+          <p className="text-muted">{t('The form appears here as you add questions.')}</p>
         ) : (
           <FormFields
             fields={questions.map((question) => {
               const field = fromQuestionDraft(question);
-              return { ...field, label: field.label.trim() || 'New question' };
+              return { ...field, label: field.label.trim() || t('New question') };
             })}
             draft={preview}
             onChange={(id, typed) => setPreview((current) => ({ ...current, [id]: typed }))}
@@ -94,16 +95,16 @@ export function DocumentTypeDetailPage() {
   });
 
   if (isLoading) return <Spinner />;
-  if (!documentType) return <InlineError>The document type could not be loaded. Refresh to try again.</InlineError>;
+  if (!documentType) return <InlineError>{t('The document type could not be loaded. Refresh to try again.')}</InlineError>;
 
   return (
     <div className="min-w-0">
       <PageHeader
         title={documentType.name}
-        description="The form people fill in for this document type."
+        description={t('The form people fill in for this document type.')}
         actions={
           <LinkButton to="/admin/document-types" variant="ghost">
-            Back to list
+            {t('Back to list')}
           </LinkButton>
         }
       />

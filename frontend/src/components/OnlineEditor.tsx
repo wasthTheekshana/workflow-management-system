@@ -1,5 +1,6 @@
 import { useEffect, useId, useRef } from 'react';
 import { OnlyOfficeConfig } from '../api/documentEditing';
+import { t } from '../i18n';
 
 declare global {
   interface Window {
@@ -25,7 +26,7 @@ function loadOnlyOfficeApi(): Promise<void> {
       const script = document.createElement('script');
       script.src = `${DOCUMENT_SERVER_URL}/web-apps/apps/api/documents/api.js`;
       script.onload = () => resolve();
-      script.onerror = () => reject(new Error('Failed to load the document editor'));
+      script.onerror = () => reject(new Error(t('Failed to load the document editor')));
       document.body.appendChild(script);
     });
   }
@@ -60,7 +61,7 @@ export function OnlineEditor({ config, onError, onUnsentEditsChange, lockedMessa
           },
         });
       })
-      .catch(() => onError('Could not load the document editor. Is the editor service running?'));
+      .catch(() => onError(t('Could not load the document editor. Is the editor service running?')));
 
     return () => {
       cancelled = true;
@@ -77,7 +78,7 @@ export function OnlineEditor({ config, onError, onUnsentEditsChange, lockedMessa
     <div className="flex h-full flex-col rounded-panel border border-rule bg-surface">
       <div className="flex gap-1 overflow-x-auto border-b border-rule p-2">
         <span className="px-2 text-sm font-medium text-ink">
-          {config.editorConfig.mode === 'edit' ? 'Editing' : 'Viewing'}: {config.document.title}
+          {config.editorConfig.mode === 'edit' ? t('Editing') : t('Viewing')}: {config.document.title}
         </span>
       </div>
       <div className="relative flex h-full min-h-0 flex-1 flex-col">

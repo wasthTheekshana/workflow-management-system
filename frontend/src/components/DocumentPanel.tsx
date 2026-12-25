@@ -4,6 +4,7 @@ import { ContentFormat } from '../api/templateFiles';
 import { OnlyOfficeConfig } from '../api/documentEditing';
 import { OnlineEditor } from './OnlineEditor';
 import { RichTextEditor } from './RichTextEditor';
+import { t } from '../i18n';
 
 interface RichTextPanelProps {
   content: unknown;
@@ -69,13 +70,13 @@ export function DocumentPanel({
 
   useEffect(() => {
     if (isDocx && error) {
-      onError?.('Could not open the editor');
+      onError?.(t('Could not open the editor'));
     }
   }, [isDocx, error, onError]);
 
   if (format === 'richtext') {
     if (richTextError) return <PanelMessage tone="error">{richTextError}</PanelMessage>;
-    if (!richText) return <PanelMessage tone="muted">Loading the document…</PanelMessage>;
+    if (!richText) return <PanelMessage tone="muted">{t('Loading the document…')}</PanelMessage>;
     return (
       <div className="overflow-x-auto">
         <RichTextEditor
@@ -92,15 +93,15 @@ export function DocumentPanel({
   }
 
   if (!docxEnabled) {
-    return <PanelMessage tone="muted">Upload a file to open the document editor.</PanelMessage>;
+    return <PanelMessage tone="muted">{t('Upload a file to open the document editor.')}</PanelMessage>;
   }
 
   if (isPending) {
-    return <PanelMessage tone="muted">Loading editor...</PanelMessage>;
+    return <PanelMessage tone="muted">{t('Loading editor...')}</PanelMessage>;
   }
 
   if (error || !config) {
-    return <PanelMessage tone="error">Could not load the document editor.</PanelMessage>;
+    return <PanelMessage tone="error">{t('Could not load the document editor.')}</PanelMessage>;
   }
 
   return (

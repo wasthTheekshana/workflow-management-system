@@ -1,4 +1,6 @@
 import { ReactNode } from 'react';
+import { t } from '../i18n';
+import { LanguageChoice } from './LanguageChoice';
 
 export function AuthLayout({ title, subtitle, children, footer }: { title: string; subtitle?: string; children: ReactNode; footer?: ReactNode }) {
   return (
@@ -7,9 +9,9 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
         <div className="text-base font-semibold">Workflow Engine</div>
         <div>
           <p className="max-w-sm text-3xl font-semibold leading-tight text-white">
-            Documents reviewed, approved and tracked in one place.
+            {t('Documents reviewed, approved and tracked in one place.')}
           </p>
-          <p className="mt-4 max-w-sm text-[#C9D2E3]">Every stage has an owner and a deadline, so nothing waits unnoticed.</p>
+          <p className="mt-4 max-w-sm text-[#C9D2E3]">{t('Every stage has an owner and a deadline, so nothing waits unnoticed.')}</p>
         </div>
         <div className="text-sm text-[#8D9AB5]">DOK Solutions Lanka</div>
       </aside>
@@ -21,6 +23,9 @@ export function AuthLayout({ title, subtitle, children, footer }: { title: strin
           {!subtitle && <div className="mb-6" />}
           {children}
           {footer && <div className="mt-6 text-center">{footer}</div>}
+          <div className="mt-8 border-t border-rule pt-4">
+            <LanguageChoice />
+          </div>
         </div>
       </main>
     </div>

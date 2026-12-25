@@ -34,10 +34,11 @@ import {
 import { useWorkingHours } from '../api/workingHours';
 import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
-import { t } from '../i18n';
+import { locale, t } from '../i18n';
 import { describeConditions } from '../utils/stageConditions';
 import { saveFile } from '../utils/saveFile';
 import { formatTicket } from '../utils/ticket';
+import { actionLabel, historyNote, statusLabel } from '../utils/status';
 import { DocumentPanel } from '../components/DocumentPanel';
 import { DocumentDiffViewer } from '../components/DocumentDiffViewer';
 import {
@@ -208,7 +209,7 @@ function InstanceDetail({ id }: { id: string }) {
   const claimMutation = useMutation({
     mutationFn: () => claimInstance(id),
     onSuccess: invalidateAll,
-    onError: (err) => onError(err, 'Failed to claim'),
+    onError: (err) => onError(err, t('Failed to claim')),
   });
   const unclaimMutation = useMutation({
     mutationFn: async () => {
@@ -216,7 +217,7 @@ function InstanceDetail({ id }: { id: string }) {
       return unclaimInstance(id);
     },
     onSuccess: invalidateAll,
-    onError: (err) => onError(err, 'Failed to release/unclaim task'),
+    onError: (err) => onError(err, t('Failed to release/unclaim task')),
   });
   const cancelMutation = useMutation({
     mutationFn: () => cancelInstance(id, cancelReason.trim() || undefined),
@@ -225,12 +226,12 @@ function InstanceDetail({ id }: { id: string }) {
       setCancelReason('');
       invalidateAll();
     },
-    onError: (err) => onError(err, 'Failed to cancel workflow'),
+    onError: (err) => onError(err, t('Failed to cancel workflow')),
   });
   const uploadMutation = useMutation({
     mutationFn: (file: File) => uploadInstanceVersion(id, file),
     onSuccess: invalidateAll,
-    onError: (err) => onError(err, 'Upload failed'),
+    onError: (err) => onError(err, t('Upload failed')),
   });
   const forwardMutation = useMutation({
     mutationFn: async (signing?: Signing) => {
@@ -246,7 +247,7 @@ function InstanceDetail({ id }: { id: string }) {
       setComment('');
       return invalidateAll();
     },
-    onError: (err) => onError(err, 'Failed to forward'),
+    onError: (err) => onError(err, t('Failed to forward')),
   });
   const sendBackMutation = useMutation({
     mutationFn: async () => {
@@ -264,7 +265,7 @@ function InstanceDetail({ id }: { id: string }) {
       setComment('');
       return invalidateAll();
     },
-    onError: (err) => onError(err, 'Failed to send back'),
+    onError: (err) => onError(err, t('Failed to send back')),
   });
   const rejectMutation = useMutation({
     mutationFn: async () => {
@@ -275,7 +276,7 @@ function InstanceDetail({ id }: { id: string }) {
       setComment('');
       return invalidateAll();
     },
-    onError: (err) => onError(err, 'Failed to reject'),
+    onError: (err) => onError(err, t('Failed to reject')),
   });
   const resubmitMutation = useMutation({
     mutationFn: (values?: FormValues) => resubmitInstance(id, values),
@@ -286,7 +287,7 @@ function InstanceDetail({ id }: { id: string }) {
       navigate(`/instances/${created.id}`);
     },
     onError: (err) => {
-      onError(err, 'Failed to resubmit');
+      onError(err, t('Failed to resubmit'));
       queryClient.invalidateQueries({ queryKey: ['startableDocumentTypes'] });
     },
   });
@@ -300,7 +301,7 @@ function InstanceDetail({ id }: { id: string }) {
       link.click();
       URL.revokeObjectURL(url);
     },
-    onError: (err) => onError(err, 'Download failed'),
+    onError: (err) => onError(err, t('Download failed')),
   });
   const certificateMutation = useMutation({
     mutationFn: () => downloadCertificate(id),
@@ -313,7 +314,7 @@ function InstanceDetail({ id }: { id: string }) {
       return saveText(content);
     },
     onSuccess: invalidateAll,
-    onError: (err) => onError(err, 'Failed to save'),
+    onError: (err) => onError(err, t('Failed to save')),
   });
   const addCommentMutation = useMutation({
     mutationFn: (body: string) => addComment(id, body),
@@ -322,7 +323,7 @@ function InstanceDetail({ id }: { id: string }) {
       queryClient.invalidateQueries({ queryKey: ['instanceComments', id] });
     },
     onError: (err) => {
-      onError(err, 'Failed to post comment');
+      onError(err, t('Failed to post comment'));
       queryClient.invalidateQueries({ queryKey: ['instanceComments', id] });
     },
   });
@@ -332,7 +333,7 @@ function InstanceDetail({ id }: { id: string }) {
       queryClient.invalidateQueries({ queryKey: ['instanceAttachments', id] });
       queryClient.invalidateQueries({ queryKey: ['instanceHistory', id] });
     },
-    onError: (err) => onError(err, 'Failed to upload attachment'),
+    onError: (err) => onError(err, t('Failed to upload attachment')),
   });
   const deleteAttachmentMutation = useMutation({
     mutationFn: (attachmentId: string) => deleteAttachment(id, attachmentId),
@@ -340,7 +341,7 @@ function InstanceDetail({ id }: { id: string }) {
       queryClient.invalidateQueries({ queryKey: ['instanceAttachments', id] });
       queryClient.invalidateQueries({ queryKey: ['instanceHistory', id] });
     },
-    onError: (err) => onError(err, 'Failed to delete attachment'),
+    onError: (err) => onError(err, t('Failed to delete attachment')),
   });
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -359,7 +360,7 @@ function InstanceDetail({ id }: { id: string }) {
 
   function handleResubmit() {
     setError(null);
-    if (formFailed) setError('The form could not be loaded. Refresh the page to try again.');
+    if (formFailed) setError(t('The form could not be loaded. Refresh the page to try again.'));
     else if (formNow.length > 0) setIsResubmitOpen(true);
     else resubmitMutation.mutate(undefined);
   }
@@ -377,10 +378,10 @@ function InstanceDetail({ id }: { id: string }) {
     return (
       <InlineError>
         {detailError instanceof ApiError && detailError.status === 403
-          ? 'You do not have access to this document. Only its submitter, its approvers and administrators can open it.'
+          ? t('You do not have access to this document. Only its submitter, its approvers and administrators can open it.')
           : detailError instanceof ApiError && detailError.status === 404
-            ? 'Document not found.'
-            : 'The document could not be loaded. Refresh the page to try again.'}
+            ? t('Document not found.')
+            : t('The document could not be loaded. Refresh the page to try again.')}
       </InlineError>
     );
   }
@@ -421,14 +422,6 @@ function InstanceDetail({ id }: { id: string }) {
 
   const ticketLabel = formatTicket(instance.ticket_number);
   const sla = getSlaBadgeInfo(instance.stage_due_at, instance.is_overdue, instance.status);
-  const statusLabel =
-    instance.status === 'in_progress'
-      ? 'In Progress'
-      : instance.status === 'completed'
-      ? 'Completed'
-      : instance.status === 'rejected'
-      ? 'Rejected'
-      : 'Cancelled';
   const showForward = canDecide && currentStage.allowed_actions.includes('forward');
   const showSendBack =
     canDecide && currentStage.allowed_actions.includes('send_back') && previousStages.length > 0;
@@ -441,27 +434,27 @@ function InstanceDetail({ id }: { id: string }) {
       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
     </svg>
   );
-  const show = (t: 'document' | 'activity' | 'files') => (tab === t ? '' : 'hidden lg:block');
+  const show = (name: 'document' | 'activity' | 'files') => (tab === name ? '' : 'hidden lg:block');
   // Several sections share the 'document' tab: only the first carries the panel id that the tab's aria-controls targets.
-  const panel = (t: 'document' | 'activity' | 'files', primary = false) => {
-    const { id, ...rest } = tabPanelProps(DETAIL_TABS_PREFIX, t);
+  const panel = (name: 'document' | 'activity' | 'files', primary = false) => {
+    const { id, ...rest } = tabPanelProps(DETAIL_TABS_PREFIX, name);
     return primary ? { id, ...rest } : rest;
   };
 
   return (
     <div className="pb-24 lg:pb-0">
       <PageHeader
-        title={`${ticketLabel} — ${history?.documentType.name ?? 'Instance'}`}
-        description={`Stage: ${currentStage ? currentStage.name : '—'}${
+        title={`${ticketLabel} — ${history?.documentType.name ?? t('Instance')}`}
+        description={
           currentStage?.assignee_type === 'group' && currentStage.assignee_group_level
-            ? ` (Group Level ${currentStage.assignee_group_level})`
-            : ''
-        }`}
+            ? t('Stage: {name} (Group Level {level})', { name: currentStage.name, level: currentStage.assignee_group_level })
+            : t('Stage: {name}', { name: currentStage?.name ?? '—' })
+        }
         actions={
           <>
-            <Badge tone={statusTone(instance.status)}>{statusLabel}</Badge>
-            {currentStage?.consensus_type === 'all' && <Badge tone="consensus">AND Consensus</Badge>}
-            {currentStage?.consensus_type === 'any' && <Badge tone="consensus">OR Consensus</Badge>}
+            <Badge tone={statusTone(instance.status)}>{statusLabel(instance.status)}</Badge>
+            {currentStage?.consensus_type === 'all' && <Badge tone="consensus">{t('AND Consensus')}</Badge>}
+            {currentStage?.consensus_type === 'any' && <Badge tone="consensus">{t('OR Consensus')}</Badge>}
             {sla && (
               <span className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs ${sla.className}`}>
                 {sla.label}
@@ -473,14 +466,15 @@ function InstanceDetail({ id }: { id: string }) {
 
       {detail.actingFor && (
         <p className="mb-4 rounded-control bg-status-due-bg px-3 py-2 text-status-due">
-          {detail.actingFor.full_name || detail.actingFor.email} is on leave. You are covering, and the history will show that
-          you acted for them.
+          {t('{name} is on leave. You are covering, and the history will show that you acted for them.', {
+            name: detail.actingFor.full_name || detail.actingFor.email,
+          })}
         </p>
       )}
 
-      {detail.resubmittedAs && <ResubmissionNote text="Sent again as" to={detail.resubmittedAs} canOpen={canOpenResubmission} />}
+      {detail.resubmittedAs && <ResubmissionNote text={t('Sent again as')} to={detail.resubmittedAs} canOpen={canOpenResubmission} />}
       {detail.resubmittedFrom && (
-        <ResubmissionNote text="This replaces" to={detail.resubmittedFrom} canOpen={canOpenResubmission} />
+        <ResubmissionNote text={t('This replaces')} to={detail.resubmittedFrom} canOpen={canOpenResubmission} />
       )}
 
       {error && !isResubmitOpen && !isSignOpen && (
@@ -493,12 +487,12 @@ function InstanceDetail({ id }: { id: string }) {
         <Tabs
           idPrefix={DETAIL_TABS_PREFIX}
           tabs={[
-            { id: 'document', label: hasDocument ? 'Document' : 'Request' },
-            { id: 'activity', label: 'Activity' },
-            { id: 'files', label: 'Files', count: attachments?.length },
+            { id: 'document', label: hasDocument ? t('Document') : t('Request') },
+            { id: 'activity', label: t('Activity') },
+            { id: 'files', label: t('Files'), count: attachments?.length },
           ]}
           active={tab}
-          onChange={(t) => setTab(t as 'document' | 'activity' | 'files')}
+          onChange={(name) => setTab(name as 'document' | 'activity' | 'files')}
         />
       </div>
 
@@ -506,7 +500,7 @@ function InstanceDetail({ id }: { id: string }) {
         <div className="contents min-w-0 lg:flex lg:flex-col lg:gap-5">
           <div {...panel('document', true)} className={`min-w-0 ${show('document')}`}>
             {hasForm && (
-              <Panel title="Request details" className="mb-4">
+              <Panel title={t('Request details')} className="mb-4">
                 <FormAnswers fields={instance.form_fields} values={instance.form_values} />
               </Panel>
             )}
@@ -523,23 +517,23 @@ function InstanceDetail({ id }: { id: string }) {
                   onClick={() => downloadMutation.mutate()}
                   disabled={downloadMutation.isPending}
                 >
-                  Download current file
+                  {t('Download current file')}
                 </Button>
               )}
               {!isRichText && (
                 <Button type="button" variant="secondary" onClick={() => invalidateAll()}>
-                  Refresh status
+                  {t('Refresh status')}
                 </Button>
               )}
               {hasDocument && (
                 <Button type="button" variant="secondary" onClick={() => setIsDiffModalOpen(true)}>
                   {docIcon}
-                  Compare Revisions
+                  {t('Compare Revisions')}
                 </Button>
               )}
               {canEdit && isDocx && (
                 <label className={`${buttonClass('secondary')} cursor-pointer`}>
-                  Upload new version
+                  {t('Upload new version')}
                   <input
                     type="file"
                     onChange={handleFileChange}
@@ -552,29 +546,29 @@ function InstanceDetail({ id }: { id: string }) {
 
             {canDecide && (
               <Panel>
-                <Field label="Comment (optional)">
+                <Field label={t('Comment (optional)')}>
                   <Input type="text" value={comment} onChange={(e) => setComment(e.target.value)} />
                 </Field>
-                <p className="-mt-2 text-xs text-muted">Included with your approve, send back or reject decision.</p>
+                <p className="-mt-2 text-xs text-muted">{t('Included with your approve, send back or reject decision.')}</p>
               </Panel>
             )}
           </div>
 
           {hasDecisionButtons && (
-          <DecisionBar note={hasUnsentEdits && !isDeciding ? 'Saving your edits… you can decide in a moment.' : undefined}>
+          <DecisionBar note={hasUnsentEdits && !isDeciding ? t('Saving your edits… you can decide in a moment.') : undefined}>
             {showForward && (
               <Button type="button" onClick={handleForward} disabled={cannotDecideYet}>
-                {currentStage.require_signature ? t('Approve and sign') : isConsensusStage ? 'Approve Stage' : 'Forward'}
+                {currentStage.require_signature ? t('Approve and sign') : isConsensusStage ? t('Approve Stage') : t('Forward')}
               </Button>
             )}
             {canClaim && (
               <Button type="button" onClick={() => claimMutation.mutate()} disabled={claimMutation.isPending}>
-                Claim
+                {t('Claim')}
               </Button>
             )}
             {canResubmit && (
               <Button type="button" onClick={handleResubmit} disabled={resubmitMutation.isPending || isFormLoading}>
-                Resubmit
+                {t('Resubmit')}
               </Button>
             )}
             {showSendBack && (
@@ -588,7 +582,7 @@ function InstanceDetail({ id }: { id: string }) {
                 }}
                 disabled={cannotDecideYet}
               >
-                Send Back
+                {t('Send Back')}
               </Button>
             )}
             {canUnclaim && (
@@ -598,7 +592,7 @@ function InstanceDetail({ id }: { id: string }) {
                 onClick={() => unclaimMutation.mutate()}
                 disabled={cannotDecideYet}
               >
-                Release / Unclaim
+                {t('Release / Unclaim')}
               </Button>
             )}
             {showReject && (
@@ -608,7 +602,7 @@ function InstanceDetail({ id }: { id: string }) {
                 onClick={() => setConfirmReject(true)}
                 disabled={cannotDecideYet}
               >
-                Reject
+                {t('Reject')}
               </Button>
             )}
             {canCancel && (
@@ -620,7 +614,7 @@ function InstanceDetail({ id }: { id: string }) {
                   setIsCancelModalOpen(true);
                 }}
               >
-                Cancel Workflow
+                {t('Cancel Workflow')}
               </Button>
             )}
           </DecisionBar>
@@ -631,7 +625,7 @@ function InstanceDetail({ id }: { id: string }) {
             <div className="min-h-[70vh] min-w-0">
               <DocumentPanel
                 format={detail.contentFormat}
-                title={history?.documentType.name ?? 'Instance'}
+                title={history?.documentType.name ?? t('Instance')}
                 richText={
                   currentContent
                     ? {
@@ -643,7 +637,7 @@ function InstanceDetail({ id }: { id: string }) {
                       }
                     : undefined
                 }
-                richTextError={contentError ? 'Failed to load the document. Refresh the page to try again.' : undefined}
+                richTextError={contentError ? t('Failed to load the document. Refresh the page to try again.') : undefined}
                 // Who may edit, or what they see, changes with each of these.
                 docxQueryKey={[
                   'instanceEditConfig',
@@ -657,7 +651,7 @@ function InstanceDetail({ id }: { id: string }) {
                 fetchDocxConfig={isHistoryLoading ? undefined : () => getInstanceEditConfig(id)}
                 onError={setError}
                 onUnsentEditsChange={setHasUnsentEdits}
-                lockedMessage={isDeciding ? 'Saving the document before your decision…' : undefined}
+                lockedMessage={isDeciding ? t('Saving the document before your decision…') : undefined}
               />
             </div>
           </div>
@@ -666,23 +660,23 @@ function InstanceDetail({ id }: { id: string }) {
           {hasDocument && (
           <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
             <Panel
-              title="Version History"
+              title={t('Version History')}
               padded={false}
               actions={
                 <Button type="button" variant="secondary" onClick={() => setIsDiffModalOpen(true)}>
                   {docIcon}
-                  Compare Revisions / Redline Diff
+                  {t('Compare Revisions / Redline Diff')}
                 </Button>
               }
             >
               <ul className="divide-y divide-rule">
                 {history?.versions.map((version) => (
                   <li key={version.id} className="break-words px-4 py-3">
-                    v{version.version_number} — {new Date(version.created_at).toLocaleString()}
+                    v{version.version_number} — {new Date(version.created_at).toLocaleString(locale())}
                   </li>
                 ))}
                 {history?.versions.length === 0 && (
-                  <li className="px-4 py-3 text-muted">No versions uploaded yet.</li>
+                  <li className="px-4 py-3 text-muted">{t('No versions uploaded yet.')}</li>
                 )}
               </ul>
             </Panel>
@@ -694,19 +688,19 @@ function InstanceDetail({ id }: { id: string }) {
           {instance.status === 'in_progress' && (currentStage?.sla_hours || instance.stage_due_at) && (
             <div {...panel('document')} className={`order-first min-w-0 lg:order-none ${show('document')}`}>
               <Panel
-                title="Stage SLA Tracking"
+                title={t('Stage SLA Tracking')}
                 actions={
                   currentStage?.sla_hours ? (
-                    <Badge tone="due">Target: {formatLimit(currentStage.sla_hours, workingHours)}</Badge>
+                    <Badge tone="due">{t('Target: {limit}', { limit: formatLimit(currentStage.sla_hours, workingHours) })}</Badge>
                   ) : undefined
                 }
               >
                 <div className="flex flex-wrap gap-x-4 gap-y-1 text-muted">
                   {instance.stage_entered_at && (
-                    <span>Started: {new Date(instance.stage_entered_at).toLocaleTimeString([], timeFormat)}</span>
+                    <span>{t('Started: {time}', { time: new Date(instance.stage_entered_at).toLocaleTimeString(locale(), timeFormat) })}</span>
                   )}
                   {instance.stage_due_at && (
-                    <span>Due: {new Date(instance.stage_due_at).toLocaleTimeString([], timeFormat)}</span>
+                    <span>{t('Due: {time}', { time: new Date(instance.stage_due_at).toLocaleTimeString(locale(), timeFormat) })}</span>
                   )}
                 </div>
               </Panel>
@@ -716,15 +710,15 @@ function InstanceDetail({ id }: { id: string }) {
           {instance.status === 'in_progress' && isConsensusStage && stageApprovals && (
             <div {...panel('document')} className={`order-first min-w-0 lg:order-none ${show('document')}`}>
               <Panel
-                title={stageApprovals.consensusType === 'all' ? 'Parallel AND Consensus' : 'Parallel OR Consensus'}
+                title={stageApprovals.consensusType === 'all' ? t('Parallel AND Consensus') : t('Parallel OR Consensus')}
                 actions={
                   <Badge tone="consensus">
-                    {stageApprovals.approvedCount} / {stageApprovals.totalRequired} Approved
+                    {t('{count} / {total} Approved', { count: stageApprovals.approvedCount, total: stageApprovals.totalRequired })}
                   </Badge>
                 }
               >
                 <p className="mb-2 text-xs text-muted">
-                  {stageApprovals.consensusType === 'all' ? 'All members required' : 'Any 1 member required'}
+                  {stageApprovals.consensusType === 'all' ? t('All members required') : t('Any 1 member required')}
                 </p>
                 <div className="h-2 w-full overflow-hidden rounded-full bg-status-consensus-bg">
                   <div
@@ -743,17 +737,17 @@ function InstanceDetail({ id }: { id: string }) {
                           {approver.hasApproved ? '✓' : '⏳'}
                         </Badge>
                         <span className="min-w-0 break-words font-medium">{approver.email}</span>
-                        {approver.level && <Badge tone="consensus">Lv {approver.level}</Badge>}
+                        {approver.level && <Badge tone="consensus">{t('Lv {level}', { level: approver.level })}</Badge>}
                       </div>
                       {approver.hasApproved ? (
                         <span className="text-xs font-semibold text-status-approved">
-                          Approved{approver.actedByEmail ? ` by ${approver.actedByEmail}` : ''}{' '}
+                          {approver.actedByEmail ? t('Approved by {name}', { name: approver.actedByEmail }) : t('Approved')}{' '}
                           {approver.approvedAt
-                            ? `(${new Date(approver.approvedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })})`
+                            ? `(${new Date(approver.approvedAt).toLocaleTimeString(locale(), { hour: '2-digit', minute: '2-digit' })})`
                             : ''}
                         </span>
                       ) : (
-                        <span className="text-xs text-status-due">Pending Approval</span>
+                        <span className="text-xs text-status-due">{t('Pending Approval')}</span>
                       )}
                     </li>
                   ))}
@@ -761,7 +755,7 @@ function InstanceDetail({ id }: { id: string }) {
 
                 {hasAlreadyApproved && (
                   <p className="mt-3 rounded-control bg-status-approved-bg px-3 py-2 text-xs font-medium text-status-approved">
-                    ✓ You have approved this stage. Waiting for remaining required members.
+                    {t('✓ You have approved this stage. Waiting for remaining required members.')}
                   </p>
                 )}
               </Panel>
@@ -770,7 +764,7 @@ function InstanceDetail({ id }: { id: string }) {
 
           {allStages.length > 0 && (
             <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
-              <Panel title="Stages">
+              <Panel title={t('Stages')}>
                 <ol className="flex flex-col gap-2">
                   {allStages.map((s) => {
                     const isCurrent = instance.status === 'in_progress' && s.stage_order === instance.current_stage_order;
@@ -815,12 +809,12 @@ function InstanceDetail({ id }: { id: string }) {
 
           <div {...panel('files', true)} className={`min-w-0 ${show('files')}`}>
             <Panel
-              title={`Supporting Attachments ${attachments && attachments.length > 0 ? `(${attachments.length})` : ''}`}
+              title={`${t('Supporting Attachments')} ${attachments && attachments.length > 0 ? `(${attachments.length})` : ''}`}
               padded={false}
               actions={
                 instance.status === 'in_progress' && detail.canAddFiles ? (
                   <label className={`${buttonClass('secondary')} cursor-pointer`}>
-                    + Add File
+                    {t('+ Add File')}
                     <input
                       type="file"
                       onChange={handleAttachmentUpload}
@@ -832,7 +826,7 @@ function InstanceDetail({ id }: { id: string }) {
               }
             >
               {uploadAttachmentMutation.isPending && (
-                <p className="px-4 pt-3 text-xs text-muted animate-pulse">Uploading attachment...</p>
+                <p className="px-4 pt-3 text-xs text-muted animate-pulse">{t('Uploading attachment...')}</p>
               )}
               <ul className="divide-y divide-rule">
                 {attachments?.map((att) => {
@@ -850,7 +844,7 @@ function InstanceDetail({ id }: { id: string }) {
                       </div>
                       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-muted">
                         <span className="min-w-0 break-words">
-                          {att.uploader_name || att.uploader_email || 'User'} • {new Date(att.created_at).toLocaleDateString()}
+                          {att.uploader_name || att.uploader_email || t('User')} • {new Date(att.created_at).toLocaleDateString(locale())}
                         </span>
                         <div className="flex items-center gap-2">
                           <Button
@@ -858,7 +852,7 @@ function InstanceDetail({ id }: { id: string }) {
                             variant="ghost"
                             onClick={() => downloadAttachment(instance.id, att.id, att.file_name)}
                           >
-                            Download
+                            {t('Download')}
                           </Button>
                           {canDelete && (
                             <Button
@@ -867,7 +861,7 @@ function InstanceDetail({ id }: { id: string }) {
                               onClick={() => setAttachmentToDelete(att)}
                               disabled={deleteAttachmentMutation.isPending}
                             >
-                              Delete
+                              {t('Delete')}
                             </Button>
                           )}
                         </div>
@@ -876,7 +870,7 @@ function InstanceDetail({ id }: { id: string }) {
                   );
                 })}
                 {(!attachments || attachments.length === 0) && (
-                  <li className="px-4 py-3 text-muted">No supporting attachments uploaded yet.</li>
+                  <li className="px-4 py-3 text-muted">{t('No supporting attachments uploaded yet.')}</li>
                 )}
               </ul>
             </Panel>
@@ -884,55 +878,56 @@ function InstanceDetail({ id }: { id: string }) {
 
           <div {...panel('activity', true)} className={`flex min-w-0 flex-col gap-5 ${tab === 'activity' ? '' : 'hidden lg:flex'}`}>
             {instanceCommentsError instanceof ApiError && instanceCommentsError.status !== 403 && (
-              <InlineError>Could not load comments.</InlineError>
+              <InlineError>{t('Could not load comments.')}</InlineError>
             )}
             {instanceComments && (
-              <Panel title="Comments" padded={false}>
+              <Panel title={t('Comments')} padded={false}>
                 <ul className="divide-y divide-rule">
                   {instanceComments.map((c) => (
                     <li key={c.id} className="min-w-0 px-4 py-3">
                       <span className="font-medium">{c.author_name}</span>
                       {' — '}
-                      <span className="text-muted">{new Date(c.created_at).toLocaleString()}</span>
+                      <span className="text-muted">{new Date(c.created_at).toLocaleString(locale())}</span>
                       <p className="mt-1 whitespace-pre-wrap break-words text-body">{c.body}</p>
                     </li>
                   ))}
-                  {instanceComments.length === 0 && <li className="px-4 py-3 text-muted">No comments yet.</li>}
+                  {instanceComments.length === 0 && <li className="px-4 py-3 text-muted">{t('No comments yet.')}</li>}
                 </ul>
                 <div className="flex gap-2 border-t border-rule p-3">
                   <Input
                     type="text"
                     value={commentBody}
                     onChange={(e) => setCommentBody(e.target.value)}
-                    placeholder="Add a comment"
+                    placeholder={t('Add a comment')}
                     className="min-w-0 flex-1"
-                    aria-label="Add a comment"
+                    aria-label={t('Add a comment')}
                   />
                   <Button
                     type="button"
                     onClick={() => addCommentMutation.mutate(commentBody)}
                     disabled={addCommentMutation.isPending || commentBody.trim().length === 0}
                   >
-                    Post
+                    {t('Post')}
                   </Button>
                 </div>
               </Panel>
             )}
 
-            <Panel title="Audit Log">
+            <Panel title={t('Audit Log')}>
               <AuditTimeline
                 entries={history?.auditLog ?? []}
-                emptyText="No actions recorded yet."
+                emptyText={t('No actions recorded yet.')}
                 render={(action) => ({
-                  action: action.action_type === 'stage_skipped' ? t('Stage skipped') : action.action_type,
+                  action: actionLabel(action.action_type),
                   at: [
-                    action.actor_name &&
-                      `${action.actor_name}${action.on_behalf_of_name ? ` on behalf of ${action.on_behalf_of_name}` : ''}`,
-                    new Date(action.created_at).toLocaleString(),
+                    action.on_behalf_of_name
+                      ? t('{person}, on behalf of {name}', { person: action.actor_name ?? '', name: action.on_behalf_of_name })
+                      : action.actor_name,
+                    new Date(action.created_at).toLocaleString(locale()),
                   ]
                     .filter(Boolean)
                     .join(' · '),
-                  note: action.comment ? `"${action.comment}"` : null,
+                  note: action.comment ? `"${historyNote(action.action_type, action.comment)}"` : null,
                 })}
               />
             </Panel>
@@ -976,9 +971,9 @@ function InstanceDetail({ id }: { id: string }) {
 
       <ConfirmSheet
         open={confirmReject}
-        title={hasDocument ? 'Reject document' : 'Reject request'}
-        message={`Reject this ${hasDocument ? 'document' : 'request'}? This cannot be undone.`}
-        confirmLabel={hasDocument ? 'Reject document' : 'Reject request'}
+        title={hasDocument ? t('Reject document') : t('Reject request')}
+        message={hasDocument ? t('Reject this document? This cannot be undone.') : t('Reject this request? This cannot be undone.')}
+        confirmLabel={hasDocument ? t('Reject document') : t('Reject request')}
         destructive
         loading={rejectMutation.isPending}
         onCancel={() => setConfirmReject(false)}
@@ -990,9 +985,9 @@ function InstanceDetail({ id }: { id: string }) {
 
       <ConfirmSheet
         open={attachmentToDelete !== null}
-        title="Delete file"
-        message={`Delete "${attachmentToDelete?.file_name ?? ''}"? This cannot be undone.`}
-        confirmLabel="Delete file"
+        title={t('Delete file')}
+        message={t('Delete "{name}"? This cannot be undone.', { name: attachmentToDelete?.file_name ?? '' })}
+        confirmLabel={t('Delete file')}
         destructive
         loading={deleteAttachmentMutation.isPending}
         onCancel={() => setAttachmentToDelete(null)}
@@ -1006,7 +1001,7 @@ function InstanceDetail({ id }: { id: string }) {
 
       <Sheet
         open={isCancelModalOpen}
-        title="Cancel Workflow Instance"
+        title={t('Cancel Workflow Instance')}
         onClose={() => setIsCancelModalOpen(false)}
         footer={
           <>
@@ -1016,7 +1011,7 @@ function InstanceDetail({ id }: { id: string }) {
               onClick={() => setIsCancelModalOpen(false)}
               disabled={cancelMutation.isPending}
             >
-              Keep Active
+              {t('Keep Active')}
             </Button>
             <Button
               type="button"
@@ -1024,27 +1019,27 @@ function InstanceDetail({ id }: { id: string }) {
               onClick={() => cancelMutation.mutate()}
               disabled={cancelMutation.isPending}
             >
-              {cancelMutation.isPending ? 'Cancelling...' : 'Confirm Cancellation'}
+              {cancelMutation.isPending ? t('Cancelling...') : t('Confirm Cancellation')}
             </Button>
           </>
         }
       >
         <p className="mb-4 break-words text-muted">
-          Are you sure you want to cancel {ticketLabel}? This workflow will be terminated immediately.
+          {t('Are you sure you want to cancel {ticket}? This workflow will be terminated immediately.', { ticket: ticketLabel })}
         </p>
-        <Field label="Cancellation Reason (Optional)">
+        <Field label={t('Cancellation Reason (Optional)')}>
           <Textarea
             rows={3}
             value={cancelReason}
             onChange={(e) => setCancelReason(e.target.value)}
-            placeholder="e.g., Request abandoned or submitted by mistake"
+            placeholder={t('e.g., Request abandoned or submitted by mistake')}
           />
         </Field>
       </Sheet>
 
       <Sheet
         open={isSendBackModalOpen}
-        title="Send Back Document"
+        title={t('Send Back Document')}
         onClose={() => setIsSendBackModalOpen(false)}
         footer={
           <>
@@ -1054,35 +1049,35 @@ function InstanceDetail({ id }: { id: string }) {
               onClick={() => setIsSendBackModalOpen(false)}
               disabled={sendBackMutation.isPending}
             >
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="button" onClick={() => sendBackMutation.mutate()} disabled={sendBackMutation.isPending}>
-              {sendBackMutation.isPending ? 'Sending Back...' : 'Confirm Send Back'}
+              {sendBackMutation.isPending ? t('Sending Back...') : t('Confirm Send Back')}
             </Button>
           </>
         }
       >
-        <p className="mb-4 text-muted">Select which previous stage you want to return this document to.</p>
+        <p className="mb-4 text-muted">{t('Select which previous stage you want to return this document to.')}</p>
         {previousStages.length > 0 && (
-          <Field label="Target Stage">
+          <Field label={t('Target Stage')}>
             <Select
               value={targetStageOrder ?? ''}
               onChange={(e) => setTargetStageOrder(Number(e.target.value))}
             >
               {previousStages.map((s) => (
                 <option key={s.id} value={s.stage_order}>
-                  Stage {s.stage_order}: {s.name}
+                  {t('Stage {number}: {name}', { number: s.stage_order, name: s.name })}
                 </option>
               ))}
             </Select>
           </Field>
         )}
-        <Field label="Feedback / Reason for Return (Optional)">
+        <Field label={t('Feedback / Reason for Return (Optional)')}>
           <Textarea
             rows={3}
             value={sendBackComment}
             onChange={(e) => setSendBackComment(e.target.value)}
-            placeholder="Explain what needs to be changed or corrected..."
+            placeholder={t('Explain what needs to be changed or corrected...')}
           />
         </Field>
       </Sheet>

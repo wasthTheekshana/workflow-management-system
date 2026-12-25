@@ -16,6 +16,7 @@ import {
   Sheet,
   Spinner,
 } from '../../components/ui';
+import { t } from '../../i18n';
 
 export function RolesPage() {
   const queryClient = useQueryClient();
@@ -35,7 +36,7 @@ export function RolesPage() {
       setCreateOpen(false);
       queryClient.invalidateQueries({ queryKey: ['roles'] });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create role'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to create role')),
   });
 
   const renameMutation = useMutation({
@@ -45,7 +46,7 @@ export function RolesPage() {
       setEditingName('');
       queryClient.invalidateQueries({ queryKey: ['roles'] });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to rename role'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to rename role')),
   });
 
   const deleteMutation = useMutation({
@@ -53,7 +54,7 @@ export function RolesPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['roles'] });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to delete role'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to delete role')),
   });
 
   function handleSubmit(event: FormEvent) {
@@ -91,16 +92,16 @@ export function RolesPage() {
   }
 
   const columns: Column<AdminRole>[] = [
-    { key: 'name', header: 'Role', primary: true, cell: (r) => (
+    { key: 'name', header: t('Role'), primary: true, cell: (r) => (
         <Link to={`/admin/roles/${r.id}`} onClick={(e) => e.stopPropagation()} className="break-words text-accent hover:underline">
           {r.name}
         </Link>
       ),
     },
-    { key: 'members', header: 'Members', cell: (r) => <span className="text-muted">{r.memberCount} members</span> },
+    { key: 'members', header: t('Members'), cell: (r) => <span className="text-muted">{t('{count} members', { count: r.memberCount })}</span> },
     {
       key: 'actions',
-      header: 'Actions',
+      header: t('Actions'),
       align: 'right',
       cell: (r) => (
         <div className="flex flex-wrap justify-end gap-2">
@@ -112,7 +113,7 @@ export function RolesPage() {
               startEditing(r);
             }}
           >
-            Rename
+            {t('Rename')}
           </Button>
           <Button
             type="button"
@@ -123,7 +124,7 @@ export function RolesPage() {
               setDeleting(r);
             }}
           >
-            Delete
+            {t('Delete')}
           </Button>
         </div>
       ),
@@ -132,13 +133,13 @@ export function RolesPage() {
 
   const addButton = (
     <Button type="button" onClick={openCreate}>
-      Create role
+      {t('Create role')}
     </Button>
   );
 
   return (
     <div className="min-w-0">
-      <PageHeader title="Roles" description="Jobs such as Finance Manager. A workflow step can be assigned to everyone with a role." actions={addButton} />
+      <PageHeader title={t('Roles')} description={t('Jobs such as Finance Manager. A workflow step can be assigned to everyone with a role.')} actions={addButton} />
 
       {error && !createOpen && editingId === null && (
         <div className="mb-4">
@@ -146,35 +147,35 @@ export function RolesPage() {
         </div>
       )}
       {isLoading && <Spinner />}
-      {loadError && <InlineError>Roles could not be loaded. Refresh to try again.</InlineError>}
+      {loadError && <InlineError>{t('Roles could not be loaded. Refresh to try again.')}</InlineError>}
       {roles && (
         <DataTable
           rows={roles}
           rowKey={(r) => r.id}
           columns={columns}
           onRowClick={(r) => navigate(`/admin/roles/${r.id}`)}
-          empty={<EmptyState title="No roles yet" hint="Create a role, then add the people who have it." action={addButton} />}
+          empty={<EmptyState title={t('No roles yet')} hint={t('Create a role, then add the people who have it.')} action={addButton} />}
         />
       )}
 
       <Sheet
         open={createOpen}
-        title="Create role"
+        title={t('Create role')}
         onClose={() => { setCreateOpen(false); setError(null); }}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => { setCreateOpen(false); setError(null); }}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" form="create-role-form" loading={createMutation.isPending}>
-              Create
+              {t('Create')}
             </Button>
           </>
         }
       >
         <form id="create-role-form" onSubmit={handleSubmit}>
-          <Field label="Role name">
-            <Input type="text" required placeholder="Role name" value={name} onChange={(e) => setName(e.target.value)} />
+          <Field label={t('Role name')}>
+            <Input type="text" required placeholder={t('Role name')} value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           {error && <InlineError>{error}</InlineError>}
         </form>
@@ -182,21 +183,21 @@ export function RolesPage() {
 
       <Sheet
         open={editingId !== null}
-        title="Rename role"
+        title={t('Rename role')}
         onClose={cancelEditing}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={cancelEditing}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" form="rename-role-form" loading={renameMutation.isPending}>
-              Save
+              {t('Save')}
             </Button>
           </>
         }
       >
         <form id="rename-role-form" onSubmit={handleRenameSubmit}>
-          <Field label="Role name">
+          <Field label={t('Role name')}>
             <Input type="text" required autoFocus value={editingName} onChange={(e) => setEditingName(e.target.value)} />
           </Field>
           {error && <InlineError>{error}</InlineError>}
@@ -205,9 +206,9 @@ export function RolesPage() {
 
       <ConfirmSheet
         open={deleting !== null}
-        title="Delete role"
-        message={deleting ? `Delete role "${deleting.name}"? This cannot be undone.` : ''}
-        confirmLabel="Delete role"
+        title={t('Delete role')}
+        message={deleting ? t('Delete role "{name}"? This cannot be undone.', { name: deleting.name }) : ''}
+        confirmLabel={t('Delete role')}
         destructive
         loading={deleteMutation.isPending}
         onCancel={() => setDeleting(null)}

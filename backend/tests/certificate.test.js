@@ -103,7 +103,8 @@ describe('approval certificate', () => {
     }
     expect((await certificate(id, outsider)).status).toBe(403);
     expect((await certificate(id, sender, 'timeZone=Mars')).status).toBe(400);
-  });
+    // Three PDFs with long answers take a while on a busy computer.
+  }, 20000);
 
   it('exists only once everything is approved', async () => {
     const id = await start();

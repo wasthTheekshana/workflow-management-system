@@ -27,6 +27,7 @@ import {
   Sheet,
   Spinner,
 } from '../../components/ui';
+import { t } from '../../i18n';
 
 type DocumentTypeRow = NonNullable<Awaited<ReturnType<typeof listDocumentTypes>>>[number];
 
@@ -71,7 +72,7 @@ export function DocumentTypesPage() {
       // A form needs its questions before anyone can use it.
       if (!created.template_file_id) navigate(`/admin/document-types/${created.id}`);
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create document type'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to create document type')),
   });
 
   const updateMutation = useMutation({
@@ -80,13 +81,13 @@ export function DocumentTypesPage() {
       setEditingId(null);
       invalidate();
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to update document type'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to update document type')),
   });
 
   const deleteMutation = useMutation({
     mutationFn: deleteDocumentType,
     onSuccess: invalidate,
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to delete document type'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to delete document type')),
   });
 
   function handleCreate(event: FormEvent) {
@@ -112,13 +113,13 @@ export function DocumentTypesPage() {
   const columns: Column<DocumentTypeRow>[] = [
     {
       key: 'name',
-      header: 'Name',
+      header: t('Name'),
       primary: true,
       cell: (dt) =>
         editingId === dt.id ? (
           <Input
             type="text"
-            aria-label="Document type name"
+            aria-label={t('Document type name')}
             value={editingName}
             onChange={(e) => setEditingName(e.target.value)}
           />
@@ -128,39 +129,39 @@ export function DocumentTypesPage() {
     },
     {
       key: 'content',
-      header: 'Content',
+      header: t('Content'),
       cell: (dt) => {
         if (dt.form_fields.length === 0) {
-          return dt.template_file_id ? 'Document' : <Badge tone="due">No questions yet</Badge>;
+          return dt.template_file_id ? t('Document') : <Badge tone="due">{t('No questions yet')}</Badge>;
         }
-        return `${dt.template_file_id ? 'Document and form' : 'Form'} with ${countQuestions(dt.form_fields)}`;
+        return `${dt.template_file_id ? t('Document and form') : t('Form')} (${countQuestions(dt.form_fields)})`;
       },
     },
     {
       key: 'mode',
-      header: 'Workflow',
-      cell: (dt) => <Badge tone="neutral">{dt.workflow_mode === 'adhoc' ? 'Ad-hoc' : 'Predefined'}</Badge>,
+      header: t('Workflow'),
+      cell: (dt) => <Badge tone="neutral">{dt.workflow_mode === 'adhoc' ? t('Ad-hoc') : t('Predefined')}</Badge>,
     },
     {
       key: 'actions',
-      header: 'Actions',
+      header: t('Actions'),
       align: 'right',
       cell: (dt) => (
         <div className="flex flex-wrap justify-end gap-2">
           {editingId === dt.id ? (
             <Button type="button" variant="secondary" onClick={() => saveEdit(dt.id)}>
-              Save
+              {t('Save')}
             </Button>
           ) : (
             <Button type="button" variant="secondary" onClick={() => startEditing(dt.id, dt.name)}>
-              Edit
+              {t('Edit')}
             </Button>
           )}
-          <LinkButton to={`/admin/document-types/${dt.id}`} variant="secondary" aria-label={`Form of ${dt.name}`}>
-            Form
+          <LinkButton to={`/admin/document-types/${dt.id}`} variant="secondary" aria-label={t('Form of {name}', { name: dt.name })}>
+            {t('Form')}
           </LinkButton>
           <Button type="button" variant="danger-ghost" onClick={() => deleteMutation.mutate(dt.id)}>
-            Delete
+            {t('Delete')}
           </Button>
         </div>
       ),
@@ -169,13 +170,13 @@ export function DocumentTypesPage() {
 
   const addButton = (
     <Button type="button" onClick={openCreate}>
-      Add document type
+      {t('Add document type')}
     </Button>
   );
 
   return (
     <div className="min-w-0">
-      <PageHeader title="Document Types" description="The kinds of documents people can submit, and how each one is approved." actions={addButton} />
+      <PageHeader title={t('Document Types')} description={t('The kinds of documents people can submit, and how each one is approved.')} actions={addButton} />
 
       {error && !sheetOpen && (
         <div className="mb-4">
@@ -183,46 +184,46 @@ export function DocumentTypesPage() {
         </div>
       )}
       {isLoading && <Spinner />}
-      {loadError && <InlineError>Document types could not be loaded. Refresh to try again.</InlineError>}
+      {loadError && <InlineError>{t('Document types could not be loaded. Refresh to try again.')}</InlineError>}
       {documentTypes && (
         <DataTable
           rows={documentTypes}
           rowKey={(dt) => dt.id}
           columns={columns}
-          empty={<EmptyState title="No document types yet" hint="Add a document type to let people start requests." action={addButton} />}
+          empty={<EmptyState title={t('No document types yet')} hint={t('Add a document type to let people start requests.')} action={addButton} />}
         />
       )}
 
       <Sheet
         open={sheetOpen}
-        title="Add document type"
+        title={t('Add document type')}
         onClose={() => { setSheetOpen(false); setError(null); }}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => { setSheetOpen(false); setError(null); }}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" form="create-document-type-form" loading={createMutation.isPending}>
-              Create
+              {t('Create')}
             </Button>
           </>
         }
       >
         <form id="create-document-type-form" onSubmit={handleCreate}>
-          <Field label="Name">
+          <Field label={t('Name')}>
             <Input type="text" required value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           <Field
-            label="Template file"
+            label={t('Template file')}
             hint={
               templateFileId === FORM_ONLY
-                ? 'You add the questions next.'
-                : 'People can also fill in a form with the document. Add its questions after creating the type.'
+                ? t('You add the questions next.')
+                : t('People can also fill in a form with the document. Add its questions after creating the type.')
             }
           >
             <Select required value={templateFileId} onChange={(e) => setTemplateFileId(e.target.value)}>
-              <option value="">Select a template file</option>
-              <option value={FORM_ONLY}>No document, only a form</option>
+              <option value="">{t('Select a template file')}</option>
+              <option value={FORM_ONLY}>{t('No document, only a form')}</option>
               {templateFiles?.map((tf) => (
                 <option key={tf.id} value={tf.id}>
                   {tf.name}
@@ -231,20 +232,20 @@ export function DocumentTypesPage() {
             </Select>
           </Field>
           <fieldset className="mb-4 space-y-2">
-            <legend className="mb-1 font-medium text-ink">Workflow</legend>
+            <legend className="mb-1 font-medium text-ink">{t('Workflow')}</legend>
             <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
               <input type="radio" checked={workflowMode === 'predefined'} onChange={() => setWorkflowMode('predefined')} />
-              Predefined workflow
+              {t('Predefined workflow')}
             </label>
             <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
               <input type="radio" checked={workflowMode === 'adhoc'} onChange={() => setWorkflowMode('adhoc')} />
-              Users define the workflow when they start it
+              {t('Users define the workflow when they start it')}
             </label>
           </fieldset>
           {workflowMode === 'predefined' && (
-            <Field label="Workflow template">
+            <Field label={t('Workflow template')}>
               <Select required value={workflowTemplateId} onChange={(e) => setWorkflowTemplateId(e.target.value)}>
-                <option value="">Select a workflow template</option>
+                <option value="">{t('Select a workflow template')}</option>
                 {workflowTemplates?.map((wt) => (
                   <option key={wt.id} value={wt.id}>
                     {wt.name}

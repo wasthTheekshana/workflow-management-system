@@ -9,6 +9,7 @@ import {
   InAppNotification,
 } from '../api/notifications';
 import { formatTicket } from '../utils/ticket';
+import { t } from '../i18n';
 
 function formatTimeAgo(isoString: string): string {
   const diffMs = Date.now() - new Date(isoString).getTime();
@@ -17,11 +18,11 @@ function formatTimeAgo(isoString: string): string {
   const diffHours = Math.floor(diffMin / 60);
   const diffDays = Math.floor(diffHours / 24);
 
-  if (diffSec < 60) return 'Just now';
-  if (diffMin < 60) return `${diffMin}m ago`;
-  if (diffHours < 24) return `${diffHours}h ago`;
-  if (diffDays === 1) return 'Yesterday';
-  return `${diffDays}d ago`;
+  if (diffSec < 60) return t('Just now');
+  if (diffMin < 60) return t('{count}m ago', { count: diffMin });
+  if (diffHours < 24) return t('{count}h ago', { count: diffHours });
+  if (diffDays === 1) return t('Yesterday');
+  return t('{count}d ago', { count: diffDays });
 }
 
 export function NotificationCenter() {
@@ -92,7 +93,7 @@ export function NotificationCenter() {
       {/* Bell Button */}
       <button type="button"
         onClick={() => setIsOpen((prev) => !prev)}
-        aria-label="Notifications"
+        aria-label={t('Notifications')}
         className="relative flex h-11 w-11 items-center justify-center rounded-full text-body hover:bg-canvas sm:h-9 sm:w-9"
       >
         <svg
@@ -123,10 +124,10 @@ export function NotificationCenter() {
           {/* Panel Header */}
           <div className="flex items-center justify-between border-b border-rule bg-canvas px-4 py-3">
             <div className="flex items-center gap-2">
-              <span className="text-sm font-semibold text-ink">Notifications</span>
+              <span className="text-sm font-semibold text-ink">{t('Notifications')}</span>
               {unreadCount > 0 && (
                 <span className="rounded-full bg-accent-soft px-2 py-0.5 text-xs font-semibold text-accent">
-                  {unreadCount} new
+                  {t('{count} new', { count: unreadCount })}
                 </span>
               )}
             </div>
@@ -138,7 +139,7 @@ export function NotificationCenter() {
                   disabled={markAllReadMutation.isPending}
                   className="text-xs font-medium text-accent hover:text-accent-hover hover:underline"
                 >
-                  Mark all read
+                  {t('Mark all read')}
                 </button>
               )}
             </div>
@@ -152,7 +153,7 @@ export function NotificationCenter() {
                 !filterUnread ? 'bg-canvas font-semibold text-ink' : 'text-muted hover:bg-canvas'
               }`}
             >
-              All
+              {t('All')}
             </button>
             <button type="button"
               onClick={() => setFilterUnread(true)}
@@ -160,19 +161,19 @@ export function NotificationCenter() {
                 filterUnread ? 'bg-accent font-semibold text-white' : 'text-muted hover:bg-canvas'
               }`}
             >
-              Unread {unreadCount > 0 && `(${unreadCount})`}
+              {t('Unread')} {unreadCount > 0 && `(${unreadCount})`}
             </button>
           </div>
 
           {/* Notifications List */}
           <div className="max-h-96 overflow-y-auto divide-y divide-rule">
             {isLoading ? (
-              <div className="p-6 text-center text-xs text-muted">Loading notifications...</div>
+              <div className="p-6 text-center text-xs text-muted">{t('Loading notifications...')}</div>
             ) : notifications.length === 0 ? (
               <div className="space-y-1 p-8 text-center text-xs text-muted">
                 <div className="text-xl">🔔</div>
-                <div className="font-medium text-body">No notifications</div>
-                <div className="text-muted">You're all caught up!</div>
+                <div className="font-medium text-body">{t('No notifications')}</div>
+                <div className="text-muted">{t("You're all caught up!")}</div>
               </div>
             ) : (
               notifications.map((notif) => (
@@ -225,7 +226,7 @@ export function NotificationCenter() {
                         e.stopPropagation();
                         markReadMutation.mutate(notif.id);
                       }}
-                      title="Mark as read"
+                      title={t('Mark as read')}
                       className="opacity-0 group-hover:opacity-100 focus-visible:opacity-100 p-1 text-muted hover:text-accent rounded transition-opacity"
                     >
                       <svg className="h-4 w-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">

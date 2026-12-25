@@ -1,6 +1,7 @@
 import { ReactNode, useId, useRef } from 'react';
 import { useFocusTrap } from './useFocusTrap';
 import { Button } from './Button';
+import { t } from '../../i18n';
 
 interface SheetProps {
   open: boolean;
@@ -60,7 +61,7 @@ export function ConfirmSheet({ open, title, message, confirmLabel, destructive, 
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onCancel}>
-            Keep as is
+            {t('Keep as is')}
           </Button>
           <Button type="button" variant={destructive ? 'danger' : 'primary'} loading={loading} onClick={onConfirm}>
             {confirmLabel}

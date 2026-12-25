@@ -5,23 +5,24 @@ import { useWorkingHours } from '../../api/workingHours';
 import { formatLimit } from '../../utils/workingHours';
 import { listWorkflowTemplates } from '../../api/workflowTemplates';
 import { Badge, EmptyState, InlineError, PageHeader, Panel, Select, Spinner } from '../../components/ui';
+import { t } from '../../i18n';
 
 function formatHours(hours: number): string {
   if (hours < 1) {
     const mins = Math.round(hours * 60);
-    return `${mins}m`;
+    return t('{count}m', { count: mins });
   }
   if (hours > 48) {
     const days = Math.round((hours / 24) * 10) / 10;
-    return `${days}d (${hours}h)`;
+    return t('{days}d ({hours}h)', { days, hours });
   }
-  return `${hours}h`;
+  return t('{count}h', { count: hours });
 }
 
 export function AnalyticsPage() {
   const { data: workingHours } = useWorkingHours();
   // A working day is shorter than 24 hours, so these are not turned into days.
-  const formatStageTime = (hours: number) => (workingHours?.enabled && hours >= 1 ? `${hours}h` : formatHours(hours));
+  const formatStageTime = (hours: number) => (workingHours?.enabled && hours >= 1 ? t('{count}h', { count: hours }) : formatHours(hours));
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'bottleneck' | 'at_risk' | 'healthy'>('all');
 
@@ -53,11 +54,11 @@ export function AnalyticsPage() {
   }, [analytics?.stageMetrics]);
 
   if (isLoading) {
-    return <Spinner label="Loading analytics" />;
+    return <Spinner label={t('Loading analytics')} />;
   }
 
   if (error || !analytics) {
-    return <InlineError>Analytics could not be loaded. Refresh to try again.</InlineError>;
+    return <InlineError>{t('Analytics could not be loaded. Refresh to try again.')}</InlineError>;
   }
 
   const { kpis, templateMetrics } = analytics;
@@ -73,19 +74,19 @@ export function AnalyticsPage() {
   return (
     <div className="min-w-0 space-y-6">
       <PageHeader
-        title="Analytics"
-        description="Where documents are waiting, and how long stages take."
+        title={t('Analytics')}
+        description={t('Where documents are waiting, and how long stages take.')}
         actions={
           <div className="w-full sm:w-56">
             <Select
-              aria-label="Workflow"
+              aria-label={t('Workflow')}
               value={selectedTemplateId}
               onChange={(e) => setSelectedTemplateId(e.target.value)}
             >
-              <option value="">All workflows</option>
-              {templates?.map((t) => (
-                <option key={t.id} value={t.id}>
-                  {t.name}
+              <option value="">{t('All workflows')}</option>
+              {templates?.map((template) => (
+                <option key={template.id} value={template.id}>
+                  {template.name}
                 </option>
               ))}
             </Select>
@@ -96,89 +97,89 @@ export function AnalyticsPage() {
       {/* KPI tiles */}
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-5">
         <div className={kpiTile}>
-          <div className="text-muted">Avg cycle time</div>
+          <div className="text-muted">{t('Avg cycle time')}</div>
           <div className="text-2xl font-semibold text-ink">{formatHours(kpis.avgCycleTimeHours)}</div>
-          <div className="text-sm text-muted">Median: {formatHours(kpis.medianCycleTimeHours)}</div>
+          <div className="text-sm text-muted">{t('Median: {time}', { time: formatHours(kpis.medianCycleTimeHours) })}</div>
         </div>
 
         <div className={kpiTile}>
-          <div className="text-muted">In-progress tasks</div>
+          <div className="text-muted">{t('In-progress tasks')}</div>
           <div className="text-2xl font-semibold text-ink">{kpis.inProgressInstances}</div>
-          <div className="text-sm text-muted">Active in workflows</div>
+          <div className="text-sm text-muted">{t('Active in workflows')}</div>
         </div>
 
         <div className={kpiTile}>
-          <div className="text-muted">Active overdue</div>
+          <div className="text-muted">{t('Active overdue')}</div>
           <div className={`text-2xl font-semibold ${kpis.activeOverdueCount > 0 ? 'text-status-overdue' : 'text-ink'}`}>
             {kpis.activeOverdueCount}
           </div>
-          <div className="text-sm text-muted">Overdue rate: {kpis.overdueRate}%</div>
+          <div className="text-sm text-muted">{t('Overdue rate: {rate}%', { rate: kpis.overdueRate })}</div>
         </div>
 
         <div className={kpiTile}>
-          <div className="text-muted">Completion rate</div>
+          <div className="text-muted">{t('Completion rate')}</div>
           <div className="text-2xl font-semibold text-ink">{kpis.completionRate}%</div>
           <div className="text-sm text-muted">
-            {kpis.completedInstances} of {kpis.totalInstances} completed
+            {t('{count} of {total} completed', { count: kpis.completedInstances, total: kpis.totalInstances })}
           </div>
         </div>
 
         <div className={kpiTile}>
-          <div className="text-muted">Bottleneck stages</div>
+          <div className="text-muted">{t('Bottleneck stages')}</div>
           <div className={`text-2xl font-semibold ${bottleneckCount > 0 ? 'text-status-overdue' : 'text-ink'}`}>
             {bottleneckCount}
           </div>
-          <div className="text-sm text-muted">{atRiskCount} additional at risk</div>
+          <div className="text-sm text-muted">{t('{count} additional at risk', { count: atRiskCount })}</div>
         </div>
       </div>
 
       {/* Stage performance and bottlenecks */}
       <Panel
         padded={false}
-        title="Stage turnaround and bottleneck diagnosis"
+        title={t('Stage turnaround and bottleneck diagnosis')}
         actions={
           <div className="flex flex-wrap items-center gap-1.5">
             <button type="button" onClick={() => setStatusFilter('all')} aria-pressed={statusFilter === 'all'} className={pill(statusFilter === 'all')}>
-              All ({analytics.stageMetrics.length})
+              {t('All')} ({analytics.stageMetrics.length})
             </button>
             <button type="button" onClick={() => setStatusFilter('bottleneck')} aria-pressed={statusFilter === 'bottleneck'} className={pill(statusFilter === 'bottleneck')}>
-              Bottlenecks ({bottleneckCount})
+              {t('Bottlenecks')} ({bottleneckCount})
             </button>
             <button type="button" onClick={() => setStatusFilter('at_risk')} aria-pressed={statusFilter === 'at_risk'} className={pill(statusFilter === 'at_risk')}>
-              At risk ({atRiskCount})
+              {t('At risk')} ({atRiskCount})
             </button>
             <button type="button" onClick={() => setStatusFilter('healthy')} aria-pressed={statusFilter === 'healthy'} className={pill(statusFilter === 'healthy')}>
-              Healthy
+              {t('Healthy')}
             </button>
           </div>
         }
       >
         <p className="border-b border-rule px-4 py-3 text-sm text-muted">
-          Stages with active backlog queues or overdue instances are prioritized.
-          {workingHours?.enabled && ' Times at a stage count working hours only.'}
+          {t('Stages with active backlog queues or overdue instances are prioritized.')}
+          {workingHours?.enabled && ` ${t('Times at a stage count working hours only.')}`}
         </p>
         {filteredStages.length === 0 ? (
           analytics.stageMetrics.length === 0 ? (
             <EmptyState
-              title="No stage data yet"
-              hint="Stage turnaround and bottlenecks appear here once documents are in progress."
+              title={t('No stage data yet')}
+              hint={t('Stage turnaround and bottlenecks appear here once documents are in progress.')}
             />
           ) : (
-            <EmptyState title="No stages match the selected filter" />
+            <EmptyState title={t('No stages match the selected filter')} />
           )
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-rule bg-canvas text-muted">
                 <tr>
-                  <th scope="col" className={stickyHead}>Workflow &amp; stage</th>
-                  <th scope="col" className="px-3 py-2.5 font-semibold">Status</th>
-                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">Active queue</th>
-                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">Overdue</th>
-                  <th scope="col" className="px-3 py-2.5 font-semibold">Avg current wait</th>
-                  <th scope="col" className="px-3 py-2.5 font-semibold">Avg turnaround</th>
-                  <th scope="col" className="px-3 py-2.5 font-semibold">SLA target</th>
-                  <th scope="col" className="px-3 py-2.5 font-semibold">SLA compliance</th>
+                  <th scope="col" className={stickyHead}>{t('Workflow & stage')}</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">{t('Status')}</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">{t('Active queue')}</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">{t('Overdue')}</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">{t('Avg current wait')}</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">{t('Avg turnaround')}</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">{t('SLA target')}</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">{t('SLA compliance')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rule">
@@ -196,9 +197,9 @@ export function AnalyticsPage() {
                       </td>
 
                       <td className="px-3 py-3">
-                        {isBottleneck && <Badge tone="overdue">Bottleneck</Badge>}
-                        {isAtRisk && <Badge tone="due">At risk</Badge>}
-                        {stage.healthStatus === 'healthy' && <Badge tone="approved">Healthy</Badge>}
+                        {isBottleneck && <Badge tone="overdue">{t('Bottleneck')}</Badge>}
+                        {isAtRisk && <Badge tone="due">{t('At risk')}</Badge>}
+                        {stage.healthStatus === 'healthy' && <Badge tone="approved">{t('Healthy')}</Badge>}
                       </td>
 
                       <td className="px-3 py-3 text-center">
@@ -223,7 +224,7 @@ export function AnalyticsPage() {
                         {stage.completedTransitionsCount > 0 ? (
                           <span>
                             {formatStageTime(stage.avgTurnaroundHours)}{' '}
-                            <span className="text-muted">({stage.completedTransitionsCount} items)</span>
+                            <span className="text-muted">({t('{count} items', { count: stage.completedTransitionsCount })})</span>
                           </span>
                         ) : (
                           '—'
@@ -234,7 +235,7 @@ export function AnalyticsPage() {
                         {stage.slaHours ? (
                           <span className="font-medium text-ink">{formatLimit(stage.slaHours, workingHours)}</span>
                         ) : (
-                          <span className="text-muted">Not set</span>
+                          <span className="text-muted">{t('Not set')}</span>
                         )}
                       </td>
 
@@ -269,23 +270,23 @@ export function AnalyticsPage() {
       </Panel>
 
       {/* Template breakdown */}
-      <Panel padded={false} title="Workflow template summary">
+      <Panel padded={false} title={t('Workflow template summary')}>
         {templateMetrics.length === 0 ? (
           <EmptyState
-            title="No workflow data yet"
-            hint="Per-workflow totals appear here once documents are in progress."
+            title={t('No workflow data yet')}
+            hint={t('Per-workflow totals appear here once documents are in progress.')}
           />
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-left text-sm">
               <thead className="border-b border-rule bg-canvas text-muted">
                 <tr>
-                  <th scope="col" className={stickyHead}>Workflow name</th>
-                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">Total instances</th>
-                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">In progress</th>
-                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">Completed</th>
-                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">Overdue</th>
-                  <th scope="col" className="px-3 py-2.5 font-semibold">Avg cycle time</th>
+                  <th scope="col" className={stickyHead}>{t('Workflow name')}</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">{t('Total instances')}</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">{t('In progress')}</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">{t('Completed')}</th>
+                  <th scope="col" className="px-3 py-2.5 text-center font-semibold">{t('Overdue')}</th>
+                  <th scope="col" className="px-3 py-2.5 font-semibold">{t('Avg cycle time')}</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-rule">

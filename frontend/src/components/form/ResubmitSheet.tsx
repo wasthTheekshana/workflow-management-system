@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Button, InlineError, Sheet } from '../ui';
 import { draftFrom, FormDraft, FormField, FormValues, readForm } from '../../utils/form';
 import { FormFields } from './FormFields';
+import { t } from '../../i18n';
 
 interface ResubmitSheetProps {
   // What the form asks now, which can differ from what was asked before.
@@ -33,20 +34,20 @@ export function ResubmitSheet({ fields, askedBefore, answersBefore, error, loadi
   return (
     <Sheet
       open
-      title="Change and resubmit"
+      title={t('Change and resubmit')}
       onClose={onClose}
       footer={
         <>
           <Button type="button" variant="secondary" onClick={onClose} disabled={loading}>
-            Cancel
+            {t('Cancel')}
           </Button>
           <Button type="button" onClick={submit} loading={loading}>
-            Resubmit
+            {t('Resubmit')}
           </Button>
         </>
       }
     >
-      <p className="mb-4 text-muted">This sends a new request with these answers. The old one stays as it is.</p>
+      <p className="mb-4 text-muted">{t('This sends a new request with these answers. The old one stays as it is.')}</p>
       {error && (
         <div ref={errorRef} className="mb-4">
           <InlineError>{error}</InlineError>

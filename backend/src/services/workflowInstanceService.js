@@ -472,8 +472,9 @@ async function claimInstance(tenantId, userId, instanceId) {
       throw new AppError(
         403,
         stage.assignee_group_level
-          ? `You are not a Level ${stage.assignee_group_level} member of the group assigned to this stage`
+          ? 'You are not a Level {level} member of the group assigned to this stage'
           : 'You are not a member of the group assigned to this stage',
+        { level: stage.assignee_group_level },
       );
     }
 
@@ -1037,7 +1038,7 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
     }
     const { resubmittedAs } = await findResubmissions(instance, trx);
     if (resubmittedAs) {
-      throw new AppError(409, `This has already been resubmitted as ${formatTicket(resubmittedAs)}. Open that one instead.`);
+      throw new AppError(409, 'This has already been resubmitted as {ticket}. Open that one instead.', { ticket: formatTicket(resubmittedAs) });
     }
 
     // A frozen copy leads back to the live workflow: resubmitting starts over,

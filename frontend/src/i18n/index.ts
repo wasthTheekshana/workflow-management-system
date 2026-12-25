@@ -1,5 +1,12 @@
 export type Language = 'en' | 'si' | 'ta';
 
+// Each language in its own script, so that everybody finds their own.
+export const LANGUAGES: [Language, string][] = [
+  ['en', 'English'],
+  ['si', 'සිංහල'],
+  ['ta', 'தமிழ்'],
+];
+
 // Every text in the app is written in English at the place it is used, and
 // that text is the key here. Whatever has no translation is shown in English.
 type Dictionary = Record<string, string>;
@@ -19,5 +26,10 @@ export function t(text: string, values?: Record<string, string | number>): strin
   return values ? translated.replace(/\{(\w+)\}/g, (whole, name) => String(values[name] ?? whole)) : translated;
 }
 
-// For dates and numbers. In English the browser's own region decides.
+export const currentLanguage = () => active.language;
+
+// For dates. In English the browser's own region decides.
 export const locale = () => LOCALES[active.language];
+
+// Amounts look the same in every language, and the same as on the certificate.
+export const NUMBER_LOCALE = 'en-GB';

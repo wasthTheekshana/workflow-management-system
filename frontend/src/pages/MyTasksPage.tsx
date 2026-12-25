@@ -7,7 +7,9 @@ import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
 import { summarizeAnswers } from '../utils/form';
 import { formatTicket } from '../utils/ticket';
+import { statusLabel } from '../utils/status';
 import { Badge, EmptyState, InlineError, LinkButton, PageHeader, Spinner, Tabs, statusTone, tabPanelProps } from '../components/ui';
+import { t } from '../i18n';
 
 function TaskCard({ task }: { task: TaskListItem }) {
   const { data: workingHours } = useWorkingHours();
@@ -27,16 +29,16 @@ function TaskCard({ task }: { task: TaskListItem }) {
       </div>
       {answers && <p className="mt-1 truncate text-body">{answers}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2 text-muted">
-        <span>{task.currentStage ? task.currentStage.name : 'No active stage'}</span>
-        <Badge tone={statusTone(task.status)}>{task.status.replace(/_/g, ' ')}</Badge>
-        {task.currentStage?.consensus_type === 'all' && <Badge tone="consensus">All must approve</Badge>}
-        {task.currentStage?.consensus_type === 'any' && <Badge tone="consensus">Any can approve</Badge>}
+        <span>{task.currentStage ? task.currentStage.name : t('No active stage')}</span>
+        <Badge tone={statusTone(task.status)}>{statusLabel(task.status)}</Badge>
+        {task.currentStage?.consensus_type === 'all' && <Badge tone="consensus">{t('All must approve')}</Badge>}
+        {task.currentStage?.consensus_type === 'any' && <Badge tone="consensus">{t('Any can approve')}</Badge>}
         {task.covering_for && (
-          <Badge tone="due">Covering for {task.covering_for.full_name || task.covering_for.email}</Badge>
+          <Badge tone="due">{t('Covering for {name}', { name: task.covering_for.full_name || task.covering_for.email })}</Badge>
         )}
-        {task.has_approved && <Badge tone="approved">You approved</Badge>}
+        {task.has_approved && <Badge tone="approved">{t('You approved')}</Badge>}
         {task.currentStage?.sla_hours ? (
-          <span className="ml-auto text-xs">Target {formatLimit(task.currentStage.sla_hours, workingHours)}</span>
+          <span className="ml-auto text-xs">{t('Target: {limit}', { limit: formatLimit(task.currentStage.sla_hours, workingHours) })}</span>
         ) : null}
       </div>
     </Link>
@@ -55,19 +57,19 @@ export function MyTasksPage() {
     completed: data?.completed ?? [],
   };
   const empty: Record<TabId, { title: string; hint: string }> = {
-    assigned: { title: 'Nothing needs your action', hint: 'Tasks assigned to you will appear here.' },
-    waiting: { title: 'Nothing is waiting on others', hint: 'Documents you have acted on will show here until they move on.' },
-    completed: { title: 'No completed documents yet', hint: 'Finished documents will be listed here.' },
+    assigned: { title: t('Nothing needs your action'), hint: t('Tasks assigned to you will appear here.') },
+    waiting: { title: t('Nothing is waiting on others'), hint: t('Documents you have acted on will show here until they move on.') },
+    completed: { title: t('No completed documents yet'), hint: t('Finished documents will be listed here.') },
   };
 
   return (
     <div className="max-w-3xl">
       <PageHeader
-        title="My tasks"
-        actions={<LinkButton to="/instances/new">Start document</LinkButton>}
+        title={t('My tasks')}
+        actions={<LinkButton to="/instances/new">{t('Start document')}</LinkButton>}
       />
-      {isLoading && <Spinner label="Loading your tasks" />}
-      {error && <InlineError>Your tasks could not be loaded. Refresh the page to try again.</InlineError>}
+      {isLoading && <Spinner label={t('Loading your tasks')} />}
+      {error && <InlineError>{t('Your tasks could not be loaded. Refresh the page to try again.')}</InlineError>}
       {data && (
         <>
           <Tabs
@@ -75,16 +77,16 @@ export function MyTasksPage() {
             active={tab}
             onChange={(id) => setTab(id as TabId)}
             tabs={[
-              { id: 'assigned', label: 'Assigned to me', count: lists.assigned.length },
-              { id: 'waiting', label: 'Waiting on others', count: lists.waiting.length },
-              { id: 'completed', label: 'Completed', count: lists.completed.length },
+              { id: 'assigned', label: t('Assigned to me'), count: lists.assigned.length },
+              { id: 'waiting', label: t('Waiting on others'), count: lists.waiting.length },
+              { id: 'completed', label: t('Completed'), count: lists.completed.length },
             ]}
           />
           <div {...tabPanelProps('my-tasks', tab)}>
             {lists[tab].length === 0 ? (
               <EmptyState
                 {...empty[tab]}
-                action={tab === 'assigned' ? <LinkButton to="/instances/new" variant="secondary">Start a document</LinkButton> : undefined}
+                action={tab === 'assigned' ? <LinkButton to="/instances/new" variant="secondary">{t('Start a document')}</LinkButton> : undefined}
               />
             ) : (
               <div className="space-y-2">

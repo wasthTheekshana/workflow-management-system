@@ -16,6 +16,7 @@ import {
   Sheet,
   Spinner,
 } from '../../components/ui';
+import { t } from '../../i18n';
 
 export function GroupsPage() {
   const queryClient = useQueryClient();
@@ -35,7 +36,7 @@ export function GroupsPage() {
       setCreateOpen(false);
       queryClient.invalidateQueries({ queryKey: ['groups'] });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create group'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to create group')),
   });
 
   const renameMutation = useMutation({
@@ -45,7 +46,7 @@ export function GroupsPage() {
       setEditingName('');
       queryClient.invalidateQueries({ queryKey: ['groups'] });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to rename group'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to rename group')),
   });
 
   const deleteMutation = useMutation({
@@ -53,7 +54,7 @@ export function GroupsPage() {
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['groups'] });
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to delete group'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to delete group')),
   });
 
   function handleSubmit(event: FormEvent) {
@@ -91,16 +92,16 @@ export function GroupsPage() {
   }
 
   const columns: Column<AdminGroup>[] = [
-    { key: 'name', header: 'Group', primary: true, cell: (g) => (
+    { key: 'name', header: t('Group'), primary: true, cell: (g) => (
         <Link to={`/admin/groups/${g.id}`} onClick={(e) => e.stopPropagation()} className="break-words text-accent hover:underline">
           {g.name}
         </Link>
       ),
     },
-    { key: 'members', header: 'Members', cell: (g) => <span className="text-muted">{g.memberCount} members</span> },
+    { key: 'members', header: t('Members'), cell: (g) => <span className="text-muted">{t('{count} members', { count: g.memberCount })}</span> },
     {
       key: 'actions',
-      header: 'Actions',
+      header: t('Actions'),
       align: 'right',
       cell: (g) => (
         <div className="flex flex-wrap justify-end gap-2">
@@ -112,7 +113,7 @@ export function GroupsPage() {
               startEditing(g);
             }}
           >
-            Rename
+            {t('Rename')}
           </Button>
           <Button
             type="button"
@@ -123,7 +124,7 @@ export function GroupsPage() {
               setDeleting(g);
             }}
           >
-            Delete
+            {t('Delete')}
           </Button>
         </div>
       ),
@@ -132,13 +133,13 @@ export function GroupsPage() {
 
   const addButton = (
     <Button type="button" onClick={openCreate}>
-      Create group
+      {t('Create group')}
     </Button>
   );
 
   return (
     <div className="min-w-0">
-      <PageHeader title="Groups" description="Sets of people that can be assigned to workflow steps." actions={addButton} />
+      <PageHeader title={t('Groups')} description={t('Sets of people that can be assigned to workflow steps.')} actions={addButton} />
 
       {error && !createOpen && editingId === null && (
         <div className="mb-4">
@@ -146,35 +147,35 @@ export function GroupsPage() {
         </div>
       )}
       {isLoading && <Spinner />}
-      {loadError && <InlineError>Groups could not be loaded. Refresh to try again.</InlineError>}
+      {loadError && <InlineError>{t('Groups could not be loaded. Refresh to try again.')}</InlineError>}
       {groups && (
         <DataTable
           rows={groups}
           rowKey={(g) => g.id}
           columns={columns}
           onRowClick={(g) => navigate(`/admin/groups/${g.id}`)}
-          empty={<EmptyState title="No groups yet" hint="Create a group to assign people together." action={addButton} />}
+          empty={<EmptyState title={t('No groups yet')} hint={t('Create a group to assign people together.')} action={addButton} />}
         />
       )}
 
       <Sheet
         open={createOpen}
-        title="Create group"
+        title={t('Create group')}
         onClose={() => { setCreateOpen(false); setError(null); }}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={() => { setCreateOpen(false); setError(null); }}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" form="create-group-form" loading={createMutation.isPending}>
-              Create
+              {t('Create')}
             </Button>
           </>
         }
       >
         <form id="create-group-form" onSubmit={handleSubmit}>
-          <Field label="Group name">
-            <Input type="text" required placeholder="Group name" value={name} onChange={(e) => setName(e.target.value)} />
+          <Field label={t('Group name')}>
+            <Input type="text" required placeholder={t('Group name')} value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
           {error && <InlineError>{error}</InlineError>}
         </form>
@@ -182,21 +183,21 @@ export function GroupsPage() {
 
       <Sheet
         open={editingId !== null}
-        title="Rename group"
+        title={t('Rename group')}
         onClose={cancelEditing}
         footer={
           <>
             <Button type="button" variant="secondary" onClick={cancelEditing}>
-              Cancel
+              {t('Cancel')}
             </Button>
             <Button type="submit" form="rename-group-form" loading={renameMutation.isPending}>
-              Save
+              {t('Save')}
             </Button>
           </>
         }
       >
         <form id="rename-group-form" onSubmit={handleRenameSubmit}>
-          <Field label="Group name">
+          <Field label={t('Group name')}>
             <Input type="text" required autoFocus value={editingName} onChange={(e) => setEditingName(e.target.value)} />
           </Field>
           {error && <InlineError>{error}</InlineError>}
@@ -205,9 +206,9 @@ export function GroupsPage() {
 
       <ConfirmSheet
         open={deleting !== null}
-        title="Delete group"
-        message={deleting ? `Delete group "${deleting.name}"? This cannot be undone.` : ''}
-        confirmLabel="Delete group"
+        title={t('Delete group')}
+        message={deleting ? t('Delete group "{name}"? This cannot be undone.', { name: deleting.name }) : ''}
+        confirmLabel={t('Delete group')}
         destructive
         loading={deleteMutation.isPending}
         onCancel={() => setDeleting(null)}

@@ -11,47 +11,52 @@ const MAX_CURRENCY_LENGTH = 10;
 const MAX_NUMBER = 999999999999.99;
 
 const text = (maxLength) => (value) => {
-  if (typeof value !== 'string' || !isStorableText(value)) return 'must be plain text';
-  return value.trim().length > maxLength ? `can have at most ${maxLength} characters` : null;
+  if (typeof value !== 'string' || !isStorableText(value)) return '"{question}" must be plain text';
+  return value.trim().length > maxLength ? '"{question}" can have at most {limit} characters' : null;
 };
 
 const number = (value) => {
-  if (typeof value !== 'number' || !Number.isFinite(value)) return 'must be a number';
-  return Math.abs(value) > MAX_NUMBER ? 'is too large' : null;
+  if (typeof value !== 'number' || !Number.isFinite(value)) return '"{question}" must be a number';
+  return Math.abs(value) > MAX_NUMBER ? '"{question}" is too large' : null;
 };
 
 const amount = (value) => {
   const problem = number(value);
   if (problem) return problem;
-  if (value < 0) return 'cannot be below zero';
-  return Math.round(value * 100) / 100 === value ? null : 'can have at most two decimals';
+  if (value < 0) return '"{question}" cannot be below zero';
+  return Math.round(value * 100) / 100 === value ? null : '"{question}" can have at most two decimals';
 };
+
+const LIMITS = { text: 500, long_text: 5000 };
 
 // What is wrong with an answer, or null.
 const CHECKS = {
-  text: text(500),
-  long_text: text(5000),
+  text: text(LIMITS.text),
+  long_text: text(LIMITS.long_text),
   number,
   amount,
-  date: (value) => (isRealDate(value) ? null : 'must be a date such as 2027-01-31'),
-  choice: (value, { options }) => (options.includes(value) ? null : 'must be one of the options'),
-  yes_no: (value) => (typeof value === 'boolean' ? null : 'must be yes or no'),
+  date: (value) => (isRealDate(value) ? null : '"{question}" must be a date such as 2027-01-31'),
+  choice: (value, { options }) => (options.includes(value) ? null : '"{question}" must be one of the options'),
+  yes_no: (value) => (typeof value === 'boolean' ? null : '"{question}" must be yes or no'),
 };
 
-function parseShortText(value, what, maxLength) {
+// `tooLong` says what is wrong, with {limit} in it.
+function parseShortText(value, maxLength, tooLong, values) {
   if (typeof value !== 'string' || !isStorableText(value) || value.trim().length > maxLength) {
-    throw new AppError(400, `${what} must be text of at most ${maxLength} characters`);
+    throw new AppError(400, tooLong, { ...values, limit: maxLength });
   }
   return value.trim();
 }
 
 function parseOptions(options, label) {
   if (!Array.isArray(options) || options.length === 0 || options.length > MAX_OPTIONS) {
-    throw new AppError(400, `"${label}" needs between 1 and ${MAX_OPTIONS} options`);
+    throw new AppError(400, '"{question}" needs between 1 and {limit} options', { question: label, limit: MAX_OPTIONS });
   }
-  const parsed = options.map((option) => parseShortText(option, `Each option of "${label}"`, MAX_LABEL_LENGTH));
-  if (parsed.includes('')) throw new AppError(400, `An option of "${label}" is empty`);
-  if (new Set(parsed).size !== parsed.length) throw new AppError(400, `"${label}" has the same option twice`);
+  const parsed = options.map((option) =>
+    parseShortText(option, MAX_LABEL_LENGTH, 'Each option of "{question}" must be text of at most {limit} characters', { question: label }),
+  );
+  if (parsed.includes('')) throw new AppError(400, 'An option of "{question}" is empty', { question: label });
+  if (new Set(parsed).size !== parsed.length) throw new AppError(400, '"{question}" has the same option twice', { question: label });
   return parsed;
 }
 
@@ -59,27 +64,29 @@ function parseOptions(options, label) {
 // stays the same question after it is renamed or moved.
 function parseFormFields(input, current = []) {
   if (!Array.isArray(input) || input.length > MAX_FIELDS) {
-    throw new AppError(400, `A form is a list of at most ${MAX_FIELDS} questions`);
+    throw new AppError(400, 'A form is a list of at most {limit} questions', { limit: MAX_FIELDS });
   }
   const knownIds = new Set(current.map((field) => field.id));
   const labels = new Set();
 
   return input.map((raw) => {
     const { id, label: rawLabel, type, required, hint = '', currency = '', options } = raw || {};
-    const label = parseShortText(rawLabel, 'The name of a question', MAX_LABEL_LENGTH);
+    const label = parseShortText(rawLabel, MAX_LABEL_LENGTH, 'The name of a question must be text of at most {limit} characters');
     if (!label) throw new AppError(400, 'Every question needs a name');
-    if (labels.has(label.toLowerCase())) throw new AppError(400, `There are two questions named "${label}"`);
+    if (labels.has(label.toLowerCase())) throw new AppError(400, 'There are two questions named "{question}"', { question: label });
     labels.add(label.toLowerCase());
     if (!Object.hasOwn(CHECKS, type)) {
       throw new AppError(400, `The type of "${label}" must be one of: ${Object.keys(CHECKS).join(', ')}`);
     }
 
     const field = { id: knownIds.delete(id) ? id : crypto.randomUUID(), label, type, required: required === true };
-    const parsedHint = parseShortText(hint, `The hint of "${label}"`, MAX_HINT_LENGTH);
+    const parsedHint = parseShortText(hint, MAX_HINT_LENGTH, 'The hint of "{question}" must be text of at most {limit} characters', { question: label });
     if (parsedHint) field.hint = parsedHint;
     if (type === 'choice') field.options = parseOptions(options, label);
     if (type === 'amount') {
-      const parsedCurrency = parseShortText(currency, `The currency of "${label}"`, MAX_CURRENCY_LENGTH);
+      const parsedCurrency = parseShortText(currency, MAX_CURRENCY_LENGTH, 'The currency of "{question}" must be text of at most {limit} characters', {
+        question: label,
+      });
       if (parsedCurrency) field.currency = parsedCurrency;
     }
     return field;
@@ -104,10 +111,10 @@ function parseFormValues(fields, input) {
   for (const field of fields) {
     const value = answers.get(field.id);
     if (isEmpty(value)) {
-      if (field.required) throw new AppError(400, `"${field.label}" needs an answer`);
+      if (field.required) throw new AppError(400, '"{question}" needs an answer', { question: field.label });
     } else {
       const problem = CHECKS[field.type](value, field);
-      if (problem) throw new AppError(400, `"${field.label}" ${problem}`);
+      if (problem) throw new AppError(400, problem, { question: field.label, limit: LIMITS[field.type] });
       values[field.id] = typeof value === 'string' ? value.trim() : value;
     }
   }

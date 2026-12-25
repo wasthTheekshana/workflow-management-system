@@ -4,6 +4,7 @@ import { requestPasswordReset } from '../api/auth';
 import { ApiError } from '../api/client';
 import { AuthLayout } from '../components/AuthLayout';
 import { Button, Field, Input, InlineError } from '../components/ui';
+import { t } from '../i18n';
 
 export function ForgotPasswordPage() {
   const [email, setEmail] = useState('');
@@ -19,7 +20,7 @@ export function ForgotPasswordPage() {
       const result = await requestPasswordReset(email);
       setMessage(result.message);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to request password reset');
+      setError(err instanceof ApiError ? err.message : t('Failed to request password reset'));
     } finally {
       setIsSubmitting(false);
     }
@@ -27,10 +28,10 @@ export function ForgotPasswordPage() {
 
   return (
     <AuthLayout
-      title="Reset your password"
+      title={t('Reset your password')}
       footer={
         <Link to="/login" className="text-accent hover:underline">
-          Back to sign in
+          {t('Back to sign in')}
         </Link>
       }
     >
@@ -39,11 +40,11 @@ export function ForgotPasswordPage() {
       ) : (
         <form onSubmit={handleSubmit}>
           {error && <div className="mb-4"><InlineError>{error}</InlineError></div>}
-          <Field label="Email">
+          <Field label={t('Email')}>
             <Input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} />
           </Field>
           <Button type="submit" loading={isSubmitting} className="w-full">
-            {isSubmitting ? 'Sending...' : 'Send reset link'}
+            {isSubmitting ? t('Sending...') : t('Send reset link')}
           </Button>
         </form>
       )}

@@ -160,7 +160,7 @@ export function FlowCanvas({ stages, people, questions, problems, selectedKey, o
               type="button"
               onPointerDown={(event) => begin(event, { type })}
               onClick={() => isClick() && onAdd(type, stages.length)}
-              className="flex min-h-11 min-w-0 cursor-grab touch-none select-none items-center justify-center gap-1.5 rounded-control border border-rule bg-surface px-2 font-medium text-ink hover:border-accent hover:text-accent sm:px-4"
+              className="flex min-h-11 min-w-0 cursor-grab touch-none select-none flex-col items-center justify-center gap-1 rounded-control border border-rule bg-surface px-1 py-1.5 font-medium text-ink hover:border-accent hover:text-accent sm:flex-row sm:gap-1.5 sm:px-4"
             >
               <AssigneeIcon type={type} />
               <span className="min-w-0 break-words">{blockName(type)}</span>

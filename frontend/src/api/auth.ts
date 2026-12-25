@@ -1,3 +1,4 @@
+import type { Language } from '../i18n';
 import { apiFetch } from './client';
 
 export interface DecodedToken {
@@ -42,14 +43,18 @@ export function resetPassword(token: string, newPassword: string): Promise<{ mes
   });
 }
 
-export interface UserProfile {
-  id: string;
+export interface OwnProfile {
   email: string;
-  full_name: string | null;
-  is_admin: boolean;
+  fullName: string | null;
+  // Null for somebody who never chose one.
+  language: Language | null;
 }
 
-export function updateProfile(input: { fullName?: string; newPassword?: string }): Promise<UserProfile> {
+export function getProfile(): Promise<OwnProfile> {
+  return apiFetch('/users/me');
+}
+
+export function updateProfile(input: { fullName?: string; newPassword?: string; language?: Language }): Promise<unknown> {
   return apiFetch('/users/me', {
     method: 'PATCH',
     body: JSON.stringify(input),

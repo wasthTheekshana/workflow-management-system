@@ -7,11 +7,11 @@ function assertAllowedUpload(file, allowedExtensions, maxSizeBytes) {
   const extension = file.originalname.split('.').pop().toLowerCase();
 
   if (!allowedExtensions.includes(extension)) {
-    throw new AppError(400, `File extension .${extension} is not allowed`);
+    throw new AppError(400, 'File extension .{extension} is not allowed', { extension });
   }
 
   if (file.size > maxSizeBytes) {
-    throw new AppError(400, `File exceeds the maximum allowed size of ${maxSizeBytes} bytes`);
+    throw new AppError(400, 'File exceeds the maximum allowed size of {size} bytes', { size: maxSizeBytes });
   }
 
   if (!file.buffer || file.buffer.length < 2 || !file.buffer.subarray(0, 2).equals(ZIP_SIGNATURE)) {
@@ -47,7 +47,7 @@ const SIGNATURE_CHECKS = {
 function assertAttachmentSignature(extension, buffer) {
   const check = SIGNATURE_CHECKS[extension];
   if (!check || !buffer || buffer.length === 0 || !check(buffer)) {
-    throw new AppError(400, `File content does not match the .${extension} file type`);
+    throw new AppError(400, 'File content does not match the .{extension} file type', { extension });
   }
 }
 

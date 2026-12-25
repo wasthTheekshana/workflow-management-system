@@ -6,6 +6,7 @@ import {
   InstanceVersionInfo,
   DocumentDiffResult,
 } from '../api/diff';
+import { t } from '../i18n';
 
 interface DocumentDiffViewerProps {
   instanceId: string;
@@ -50,7 +51,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
         }
       } catch (err: unknown) {
         if (!mounted) return;
-        setError(err instanceof Error ? err.message : 'Failed to load version history');
+        setError(err instanceof Error ? err.message : t('Failed to load version history'));
       } finally {
         if (mounted) setLoading(false);
       }
@@ -73,7 +74,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
         const res = await getInstanceDiff(instanceId, fromVer, toVer);
         if (mounted) setDiffResult(res);
       } catch (err: unknown) {
-        if (mounted) setError(err instanceof Error ? err.message : 'Failed to compute diff');
+        if (mounted) setError(err instanceof Error ? err.message : t('Failed to compute diff'));
       } finally {
         if (mounted) setLoading(false);
       }
@@ -115,16 +116,16 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
               </svg>
             </div>
             <div className="min-w-0">
-              <h2 id={titleId} className="text-base font-semibold text-ink sm:text-lg">Document Redline & Revision Diff</h2>
+              <h2 id={titleId} className="text-base font-semibold text-ink sm:text-lg">{t('Document Redline & Revision Diff')}</h2>
               <p className="hidden text-xs text-muted sm:block">
-                Compare text changes, edits, and word additions/deletions across approval stages
+                {t('Compare text changes, edits, and word additions/deletions across approval stages')}
               </p>
             </div>
           </div>
           <button
             type="button"
             onClick={onClose}
-            aria-label="Close"
+            aria-label={t('Close')}
             className="flex min-h-11 min-w-11 shrink-0 items-center justify-center rounded-control text-muted transition-colors hover:bg-surface hover:text-ink sm:min-h-9 sm:min-w-9"
           >
             <svg className="h-5 w-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" aria-hidden="true">
@@ -137,14 +138,14 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
         <div className="flex flex-wrap items-center justify-between gap-4 border-b border-rule bg-surface px-4 py-3 sm:px-6">
           <div className="flex flex-wrap items-center gap-3 text-sm">
             <div className="flex items-center gap-2">
-              <label htmlFor={`${titleId}-from`} className={labelClass}>Base:</label>
+              <label htmlFor={`${titleId}-from`} className={labelClass}>{t('Base:')}</label>
               <select
                 id={`${titleId}-from`}
                 value={fromVer}
                 onChange={(e) => setFromVer(Number(e.target.value))}
                 className={selectClass}
               >
-                <option value={0}>v0 (Initial Template)</option>
+                <option value={0}>{t('v0 (Initial Template)')}</option>
                 {versions.map((v) => (
                   <option key={`from-${v.version_number}`} value={v.version_number}>
                     v{v.version_number} {v.uploader_email ? `(${v.uploader_email})` : ''}
@@ -156,7 +157,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
             <span className="font-bold text-muted" aria-hidden="true">→</span>
 
             <div className="flex items-center gap-2">
-              <label htmlFor={`${titleId}-to`} className={labelClass}>Compare with:</label>
+              <label htmlFor={`${titleId}-to`} className={labelClass}>{t('Compare with:')}</label>
               <select
                 id={`${titleId}-to`}
                 value={toVer}
@@ -176,11 +177,11 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
               <div className="ml-2 flex items-center gap-2">
                 <span className="inline-flex items-center gap-1 rounded-full bg-status-approved-bg px-2.5 py-0.5 text-xs font-semibold text-status-approved">
                   <span className="font-bold">+</span>
-                  {diffResult.stats.additions} added
+                  {t('{count} added', { count: diffResult.stats.additions })}
                 </span>
                 <span className="inline-flex items-center gap-1 rounded-full bg-status-overdue-bg px-2.5 py-0.5 text-xs font-semibold text-status-overdue">
                   <span className="font-bold">−</span>
-                  {diffResult.stats.deletions} removed
+                  {t('{count} removed', { count: diffResult.stats.deletions })}
                 </span>
               </div>
             )}
@@ -194,7 +195,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
               onClick={() => setViewMode('inline')}
               className={modeClass(viewMode === 'inline')}
             >
-              Inline Redline
+              {t('Inline Redline')}
             </button>
             <button
               type="button"
@@ -202,7 +203,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
               onClick={() => setViewMode('split')}
               className={modeClass(viewMode === 'split')}
             >
-              Side-by-Side (Split)
+              {t('Side-by-Side (Split)')}
             </button>
           </div>
         </div>
@@ -212,13 +213,13 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
           {loading && (
             <div role="status" className="flex items-center justify-center gap-3 py-20 text-muted">
               <div className="h-5 w-5 animate-spin rounded-full border-2 border-accent border-t-transparent"></div>
-              <span className="text-sm font-medium">Computing revision diff...</span>
+              <span className="text-sm font-medium">{t('Computing revision diff...')}</span>
             </div>
           )}
 
           {error && (
             <div role="alert" className="rounded-control border border-status-overdue bg-status-overdue-bg p-4 text-sm text-status-overdue">
-              <p className="font-semibold">Unable to compare versions</p>
+              <p className="font-semibold">{t('Unable to compare versions')}</p>
               <p className="mt-1 text-xs">{error}</p>
             </div>
           )}
@@ -233,10 +234,12 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
                       <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M5 13l4 4L19 7" />
                     </svg>
                   </div>
-                  <h3 className="text-sm font-semibold text-ink">No Differences Detected</h3>
+                  <h3 className="text-sm font-semibold text-ink">{t('No Differences Detected')}</h3>
                   <p className="mt-1 text-xs text-muted">
-                    Version {diffResult.fromVersion} and Version {diffResult.toVersion} have identical text content. Changes to
-                    formatting or images are not compared.
+                    {t('Version {from} and Version {to} have identical text content. Changes to formatting or images are not compared.', {
+                      from: diffResult.fromVersion,
+                      to: diffResult.toVersion,
+                    })}
                   </p>
                 </div>
               ) : viewMode === 'inline' ? (
@@ -248,7 +251,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
                         <ins
                           key={idx}
                           className="rounded border-b-2 border-status-approved bg-status-approved-bg px-1 py-0.5 font-semibold text-status-approved no-underline"
-                          title={`Added in v${diffResult.toVersion}`}
+                          title={t('Added in v{number}', { number: diffResult.toVersion })}
                         >
                           {chunk.text}
                         </ins>
@@ -259,7 +262,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
                         <del
                           key={idx}
                           className="rounded border-b-2 border-status-overdue bg-status-overdue-bg px-1 py-0.5 text-status-overdue line-through"
-                          title={`Removed from v${diffResult.fromVersion}`}
+                          title={t('Removed from v{number}', { number: diffResult.fromVersion })}
                         >
                           {chunk.text}
                         </del>
@@ -275,7 +278,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
                     {/* Left Column: Version From */}
                     <div className="flex flex-col overflow-hidden rounded-panel border border-rule bg-surface">
                       <div className="flex items-center justify-between border-b border-rule bg-canvas px-4 py-2 text-xs font-semibold text-ink">
-                        <span>Base: v{diffResult.fromVersion}</span>
+                        <span>{t('Base: v{number}', { number: diffResult.fromVersion })}</span>
                         <span className="font-normal text-muted">{diffResult.fromAuthor}</span>
                       </div>
                       <div className="space-y-1 overflow-x-auto p-4 font-mono text-xs">
@@ -308,7 +311,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
                     {/* Right Column: Version To */}
                     <div className="flex flex-col overflow-hidden rounded-panel border border-rule bg-surface">
                       <div className="flex items-center justify-between border-b border-rule bg-canvas px-4 py-2 text-xs font-semibold text-ink">
-                        <span>Compared: v{diffResult.toVersion}</span>
+                        <span>{t('Compared: v{number}', { number: diffResult.toVersion })}</span>
                         <span className="font-normal text-muted">{diffResult.toAuthor}</span>
                       </div>
                       <div className="space-y-1 overflow-x-auto p-4 font-mono text-xs">
@@ -349,11 +352,11 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
           <div className="flex flex-wrap items-center gap-x-4 gap-y-1">
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full bg-status-approved"></span>
-              Additions (Green)
+              {t('Additions (Green)')}
             </span>
             <span className="inline-flex items-center gap-1.5">
               <span className="h-2.5 w-2.5 rounded-full bg-status-overdue"></span>
-              Deletions (Red Strikethrough)
+              {t('Deletions (Red Strikethrough)')}
             </span>
           </div>
           <button
@@ -361,7 +364,7 @@ export const DocumentDiffViewer: React.FC<DocumentDiffViewerProps> = ({
             onClick={onClose}
             className="min-h-11 shrink-0 rounded-control border border-rule bg-surface px-4 font-medium text-ink transition-colors hover:bg-canvas sm:min-h-9"
           >
-            Close
+            {t('Close')}
           </button>
         </div>
       </div>

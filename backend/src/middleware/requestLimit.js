@@ -1,6 +1,7 @@
 const jwt = require('jsonwebtoken');
 const rateLimit = require('express-rate-limit');
 const { validateEnv } = require('../config/env');
+const { sendError } = require('../i18n');
 const { verifyToken } = require('../utils/jwt');
 const { verifyDownloadToken } = require('../utils/downloadToken');
 
@@ -54,7 +55,7 @@ const countRequests = rateLimit({
   keyGenerator: (req) => req.caller || `address:${req.ip}`,
   standardHeaders: true,
   legacyHeaders: false,
-  message: { error: 'Too many requests. Please wait a few minutes and try again.' },
+  handler: (req, res) => sendError(req, res, 429, 'Too many requests. Please wait a few minutes and try again.'),
 });
 
 const requestLimit = [

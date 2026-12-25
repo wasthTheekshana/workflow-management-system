@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Field, Input, Select, Textarea } from '../ui';
 import { FormDraft, FormField, MAX_ANSWER_LENGTH, readForm } from '../../utils/form';
+import { t } from '../../i18n';
 
 interface FormFieldsProps {
   fields: FormField[];
@@ -20,10 +21,10 @@ function control(field: FormField, value: string, onChange: (typed: string) => v
       const options = field.type === 'choice' ? field.options ?? [] : ['yes', 'no'];
       return (
         <Select value={options.includes(value) ? value : ''} onChange={(e) => onChange(e.target.value)}>
-          <option value="">Choose an answer</option>
+          <option value="">{t('Choose an answer')}</option>
           {options.map((option) => (
             <option key={option} value={option}>
-              {field.type === 'choice' ? option : option === 'yes' ? 'Yes' : 'No'}
+              {field.type === 'choice' ? option : option === 'yes' ? t('Yes') : t('No')}
             </option>
           ))}
         </Select>

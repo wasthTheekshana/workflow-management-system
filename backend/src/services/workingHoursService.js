@@ -55,7 +55,7 @@ function parseHolidays(holidays = []) {
       throw new AppError(400, 'Each holiday needs a date such as 2027-01-31');
     }
     if (typeof name !== 'string' || name.length > MAX_HOLIDAY_NAME_LENGTH) {
-      throw new AppError(400, `A holiday name can have at most ${MAX_HOLIDAY_NAME_LENGTH} characters`);
+      throw new AppError(400, 'A holiday name can have at most {limit} characters', { limit: MAX_HOLIDAY_NAME_LENGTH });
     }
     return { date, name: name.trim() };
   });

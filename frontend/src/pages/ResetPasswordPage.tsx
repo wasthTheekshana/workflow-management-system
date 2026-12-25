@@ -4,6 +4,7 @@ import { resetPassword } from '../api/auth';
 import { ApiError } from '../api/client';
 import { AuthLayout } from '../components/AuthLayout';
 import { Button, Field, Input, InlineError } from '../components/ui';
+import { t } from '../i18n';
 
 export function ResetPasswordPage() {
   const [searchParams] = useSearchParams();
@@ -18,7 +19,7 @@ export function ResetPasswordPage() {
     event.preventDefault();
     setError(null);
     if (newPassword !== confirmPassword) {
-      setError('Passwords do not match');
+      setError(t('Passwords do not match'));
       return;
     }
     setIsSubmitting(true);
@@ -26,7 +27,7 @@ export function ResetPasswordPage() {
       await resetPassword(token, newPassword);
       navigate('/login');
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Failed to reset password');
+      setError(err instanceof ApiError ? err.message : t('Failed to reset password'));
     } finally {
       setIsSubmitting(false);
     }
@@ -35,30 +36,30 @@ export function ResetPasswordPage() {
   if (!token) {
     return (
       <AuthLayout
-        title="Choose a new password"
+        title={t('Choose a new password')}
         footer={
           <Link to="/forgot-password" className="text-accent hover:underline">
-            Request a new link
+            {t('Request a new link')}
           </Link>
         }
       >
-        <InlineError>This reset link is missing its token. Request a new one.</InlineError>
+        <InlineError>{t('This reset link is missing its token. Request a new one.')}</InlineError>
       </AuthLayout>
     );
   }
 
   return (
-    <AuthLayout title="Choose a new password">
+    <AuthLayout title={t('Choose a new password')}>
       <form onSubmit={handleSubmit}>
         {error && <div className="mb-4"><InlineError>{error}</InlineError></div>}
-        <Field label="New password">
+        <Field label={t('New password')}>
           <Input type="password" required minLength={8} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
         </Field>
-        <Field label="Confirm new password">
+        <Field label={t('Confirm new password')}>
           <Input type="password" required minLength={8} autoComplete="new-password" value={confirmPassword} onChange={(e) => setConfirmPassword(e.target.value)} />
         </Field>
         <Button type="submit" loading={isSubmitting} className="w-full">
-          {isSubmitting ? 'Resetting...' : 'Reset password'}
+          {isSubmitting ? t('Resetting...') : t('Reset password')}
         </Button>
       </form>
     </AuthLayout>

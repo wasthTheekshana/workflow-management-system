@@ -3,6 +3,7 @@ import { createLeaveFor, endLeave, listAllLeave } from '../../api/leave';
 import { listUsers } from '../../api/users';
 import { LeaveForm, LeaveList, personName } from '../../components/LeaveCover';
 import { EmptyState, InlineError, PageHeader, Panel, Spinner } from '../../components/ui';
+import { t } from '../../i18n';
 
 export function LeavePage() {
   const queryClient = useQueryClient();
@@ -20,12 +21,12 @@ export function LeavePage() {
   return (
     <div className="min-w-0 max-w-2xl">
       <PageHeader
-        title="Leave"
-        description="While someone is away, their cover sees their work and can act on it for them. The history shows who really acted."
+        title={t('Leave')}
+        description={t('While someone is away, their cover sees their work and can act on it for them. The history shows who really acted.')}
       />
 
       <div className="space-y-5">
-        <Panel title="Add leave">
+        <Panel title={t('Add leave')}>
           <LeaveForm
             people={activeUsers}
             colleagues={activeUsers}
@@ -38,15 +39,15 @@ export function LeavePage() {
         </Panel>
 
         {isLoading && <Spinner />}
-        {error && <InlineError>Failed to load leave.</InlineError>}
+        {error && <InlineError>{t('Failed to load leave.')}</InlineError>}
         {covers && (
-          <Panel title="Current and planned leave" padded={false}>
+          <Panel title={t('Current and planned leave')} padded={false}>
             {covers.length === 0 ? (
-              <EmptyState title="Nobody has leave planned" />
+              <EmptyState title={t('Nobody has leave planned')} />
             ) : (
               <LeaveList
                 covers={covers}
-                describe={(cover) => `${personName(cover.user)}, covered by ${personName(cover.delegate)}`}
+                describe={(cover) => t('{person}, covered by {name}', { person: personName(cover.user), name: personName(cover.delegate) })}
                 onEnd={async (id) => {
                   await endLeave(id);
                   await refresh();

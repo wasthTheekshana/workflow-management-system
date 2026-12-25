@@ -2,7 +2,7 @@
 const express = require('express');
 const { authenticate } = require('../middleware/auth');
 const { listVisibleUsers } = require('../services/visibilityService');
-const { updateOwnProfile } = require('../services/userService');
+const { getOwnProfile, updateOwnProfile } = require('../services/userService');
 const { getOwnSignature, saveOwnSignature, removeOwnSignature } = require('../services/signatureService');
 const { listOwnCovers, createCover, endCover } = require('../services/leaveCoverService');
 
@@ -18,11 +18,20 @@ router.get('/visible', async (req, res, next) => {
   }
 });
 
+router.get('/me', async (req, res, next) => {
+  try {
+    res.status(200).json(await getOwnProfile(req.user.tenantId, req.user.userId));
+  } catch (err) {
+    next(err);
+  }
+});
+
 router.patch('/me', async (req, res, next) => {
   try {
     const user = await updateOwnProfile(req.user.tenantId, req.user.userId, {
       fullName: req.body.fullName,
       newPassword: req.body.newPassword,
+      language: req.body.language,
     });
     res.status(200).json(user);
   } catch (err) {

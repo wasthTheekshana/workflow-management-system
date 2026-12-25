@@ -1,5 +1,6 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
+const { translator } = require('../i18n');
 const { isParallel } = require('../utils/workflowAuthorization');
 const { listActiveDelegates } = require('./actingIdentityService');
 const { getEligibleApprovers } = require('./stageApproverService');
@@ -9,67 +10,77 @@ function formatMoment(moment, timeZone) {
   return new Intl.DateTimeFormat('sv-SE', { dateStyle: 'short', timeStyle: 'short', timeZone }).format(moment);
 }
 
-function formatPeriod(startsAt, endsAt, timeZone) {
-  return `from ${formatMoment(startsAt, timeZone)} to ${formatMoment(endsAt, timeZone)} (${timeZone})`;
-}
-
 const MAX_SUBJECT_LENGTH = 255;
 const shorten = (text) => (text.length > MAX_SUBJECT_LENGTH ? `${text.slice(0, MAX_SUBJECT_LENGTH - 1)}…` : text);
 
+const inEnglish = translator('en');
+const join = (...sentences) => sentences.filter(Boolean).join(' ');
+
+function describeDue({ due, hoursLeft }, t) {
+  if (due) return t('It is due on {date}.', { date: due });
+  return hoursLeft === 1 ? t('It is due in about 1 hour.') : t('It is due in about {hours} hours.', { hours: hoursLeft });
+}
+
+// What each message says, in the language of `t`.
 const TEMPLATES = {
-  assigned: ({ documentTypeName, stageName }) => ({
-    subject: `New task: ${documentTypeName} — ${stageName}`,
-    body: `A new "${documentTypeName}" document has been assigned to you at the "${stageName}" stage.`,
+  assigned: (context, t = inEnglish) => ({
+    subject: t('New task: {documentTypeName} — {stageName}', context),
+    body: t('A new "{documentTypeName}" document has been assigned to you at the "{stageName}" stage.', context),
   }),
-  forwarded: ({ documentTypeName, stageName }) => ({
-    subject: `Task forwarded to you: ${documentTypeName} — ${stageName}`,
-    body: `"${documentTypeName}" has been forwarded to you at the "${stageName}" stage.`,
+  forwarded: (context, t = inEnglish) => ({
+    subject: t('Task forwarded to you: {documentTypeName} — {stageName}', context),
+    body: t('"{documentTypeName}" has been forwarded to you at the "{stageName}" stage.', context),
   }),
-  sent_back: ({ documentTypeName, stageName }) => ({
-    subject: `Task sent back: ${documentTypeName} — ${stageName}`,
-    body: `"${documentTypeName}" has been sent back to you at the "${stageName}" stage.`,
+  sent_back: (context, t = inEnglish) => ({
+    subject: t('Task sent back: {documentTypeName} — {stageName}', context),
+    body: t('"{documentTypeName}" has been sent back to you at the "{stageName}" stage.', context),
   }),
-  rejected: ({ documentTypeName, comment }) => ({
-    subject: `Document rejected: ${documentTypeName}`,
-    body: `Your "${documentTypeName}" submission was rejected.${comment ? ` Reason: ${comment}` : ''}`,
+  rejected: (context, t = inEnglish) => ({
+    subject: t('Document rejected: {documentTypeName}', context),
+    body: join(t('Your "{documentTypeName}" submission was rejected.', context), context.comment && t('Reason: {comment}', context)),
   }),
-  completed: ({ documentTypeName }) => ({
-    subject: `Workflow completed: ${documentTypeName}`,
-    body: `Your "${documentTypeName}" submission has completed its workflow.`,
+  completed: (context, t = inEnglish) => ({
+    subject: t('Workflow completed: {documentTypeName}', context),
+    body: t('Your "{documentTypeName}" submission has completed its workflow.', context),
   }),
-  reassigned: ({ documentTypeName, stageName }) => ({
-    subject: `You've been assigned: ${documentTypeName} — ${stageName}`,
-    body: `An admin has assigned you to act on "${documentTypeName}" at the "${stageName}" stage.`,
+  reassigned: (context, t = inEnglish) => ({
+    subject: t("You've been assigned: {documentTypeName} — {stageName}", context),
+    body: t('An admin has assigned you to act on "{documentTypeName}" at the "{stageName}" stage.', context),
   }),
-  due_soon: ({ ticket, documentTypeName, stageName, due }) => ({
-    subject: `Due soon: ${documentTypeName} — ${stageName}`,
-    body: `"${documentTypeName}" (${ticket}) is waiting for you at the "${stageName}" stage and is due ${due}.`,
+  due_soon: (context, t = inEnglish) => ({
+    subject: t('Due soon: {documentTypeName} — {stageName}', context),
+    body: join(t('"{documentTypeName}" ({ticket}) is waiting for you at the "{stageName}" stage.', context), describeDue(context, t)),
   }),
-  overdue: ({ ticket, documentTypeName, stageName }) => ({
-    subject: `Overdue: ${documentTypeName} — ${stageName}`,
-    body: `"${documentTypeName}" (${ticket}) is still waiting for you at the "${stageName}" stage. Its deadline has passed.`,
+  overdue: (context, t = inEnglish) => ({
+    subject: t('Overdue: {documentTypeName} — {stageName}', context),
+    body: t('"{documentTypeName}" ({ticket}) is still waiting for you at the "{stageName}" stage. Its deadline has passed.', context),
   }),
-  escalated: ({ ticket, documentTypeName, stageName, isAnyoneTold }) => ({
-    subject: `Needs attention: ${documentTypeName} — ${stageName}`,
-    body: `"${documentTypeName}" (${ticket}) is overdue at the "${stageName}" stage. ${
-      isAnyoneTold ? 'The people it is waiting for have been told too.' : 'Nobody active is assigned to it.'
-    } An administrator can give it to someone else under All requests.`,
+  escalated: (context, t = inEnglish) => ({
+    subject: t('Needs attention: {documentTypeName} — {stageName}', context),
+    body: join(
+      t('"{documentTypeName}" ({ticket}) is overdue at the "{stageName}" stage.', context),
+      context.isAnyoneTold ? t('The people it is waiting for have been told too.') : t('Nobody active is assigned to it.'),
+      t('An administrator can give it to someone else under All requests.'),
+    ),
   }),
-  leave_cover: ({ awayName, startsAt, endsAt, timeZone }) => ({
-    subject: `You are covering for ${awayName}`,
-    body: `${awayName} is on leave ${formatPeriod(startsAt, endsAt, timeZone)}. During that time their work appears in your My Tasks and you can act on it for them.`,
+  leave_cover: ({ awayName, startsAt, endsAt, timeZone }, t = inEnglish) => ({
+    subject: t('You are covering for {name}', { name: awayName }),
+    body: t(
+      '{name} is on leave from {start} to {end} ({timeZone}). During that time their work appears in your My Tasks and you can act on it for them.',
+      { name: awayName, start: formatMoment(startsAt, timeZone), end: formatMoment(endsAt, timeZone), timeZone },
+    ),
   }),
-  late_edit_refused: ({ documentTypeName }) => ({
-    subject: `Your last edits were not saved: ${documentTypeName}`,
-    body: `Your latest online edits to "${documentTypeName}" arrived after the document had moved on, so they were not added to it.`,
+  late_edit_refused: (context, t = inEnglish) => ({
+    subject: t('Your last edits were not saved: {documentTypeName}', context),
+    body: t('Your latest online edits to "{documentTypeName}" arrived after the document had moved on, so they were not added to it.', context),
   }),
-  commented: ({ documentTypeName, authorName }) => ({
-    subject: `New comment: ${documentTypeName}`,
-    body: `${authorName} commented on "${documentTypeName}".`,
+  commented: (context, t = inEnglish) => ({
+    subject: t('New comment: {documentTypeName}', context),
+    body: t('{authorName} commented on "{documentTypeName}".', context),
   }),
-  cancelled: ({ documentTypeName, comment }) => ({
-    subject: `Workflow cancelled: ${documentTypeName}`,
-    body: `The "${documentTypeName}" workflow has been cancelled.${comment ? ` Reason: ${comment}` : ''}`,
+  cancelled: (context, t = inEnglish) => ({
+    subject: t('Workflow cancelled: {documentTypeName}', context),
+    body: join(t('The "{documentTypeName}" workflow has been cancelled.', context), context.comment && t('Reason: {comment}', context)),
   }),
 };
 
@@ -121,16 +132,19 @@ async function resolveWaitingRecipients(instance, stage, conn) {
 // A submitter cannot decide their own document as someone's cover.
 const canCover = (instance, userId, awayName) => !(awayName && userId === instance?.created_by);
 
-const withCoverNote = (body, { awayName }) => (awayName ? `${body} You are covering for ${awayName}.` : body);
-
-async function enqueueNotification(tenantId, workflowInstanceId, recipientEmail, subject, body, recipientUserId = null, conn = db) {
+// Writes one message in the language of whoever gets it. `awayName` is the
+// colleague they cover for, if any.
+async function enqueueNotification(tenantId, workflowInstanceId, templateName, { email, userId = null, awayName }, context, conn = db) {
+  const recipient = await conn('users').where({ tenant_id: tenantId, email }).first('language');
+  const t = translator(recipient?.language);
+  const { subject, body } = TEMPLATES[templateName](context, t);
   await conn('notifications').insert({
     tenant_id: tenantId,
     workflow_instance_id: workflowInstanceId,
-    recipient_email: recipientEmail,
-    recipient_user_id: recipientUserId || null,
+    recipient_email: email,
+    recipient_user_id: userId,
     subject: shorten(subject),
-    body,
+    body: join(body, awayName && t('You are covering for {name}.', { name: awayName })),
     status: 'pending',
     is_read: false,
   });
@@ -152,39 +166,28 @@ async function notifyWaiting(instance, stage, templateName, context, conn) {
 }
 
 async function notifyRecipients(tenantId, workflowInstanceId, templateName, recipients, context, conn) {
-  const { subject, body } = TEMPLATES[templateName](context);
   // One at a time: a transaction has a single connection, which cannot run
   // overlapping queries.
-  for (const r of recipients) {
-    await enqueueNotification(tenantId, workflowInstanceId, r.email, subject, withCoverNote(body, r), r.userId, conn);
+  for (const recipient of recipients) {
+    await enqueueNotification(tenantId, workflowInstanceId, templateName, recipient, context, conn);
   }
 }
 
 async function notifyUser(tenantId, workflowInstanceId, templateName, userId, context, conn = db) {
-  const user = await conn('users').where({ tenant_id: tenantId, id: userId }).first();
-  if (!user) {
-    return;
-  }
-  const { subject, body } = TEMPLATES[templateName](context);
-  await enqueueNotification(tenantId, workflowInstanceId, user.email, subject, body, user.id, conn);
+  const user = await conn('users').where({ tenant_id: tenantId, id: userId }).first('email');
+  if (user) await enqueueNotification(tenantId, workflowInstanceId, templateName, { email: user.email, userId }, context, conn);
 }
 
 // For work given to one person by name: whoever covers for them hears too.
 async function notifyAssignee(tenantId, instance, templateName, userId, context, conn = db) {
   await notifyUser(tenantId, instance.id, templateName, userId, context, conn);
-  const { subject, body } = TEMPLATES[templateName](context);
-  for (const delegate of await listActiveDelegates(tenantId, [userId], conn)) {
-    if (delegate.userId !== instance.created_by) {
-      await enqueueNotification(tenantId, instance.id, delegate.email, subject, withCoverNote(body, delegate), delegate.userId, conn);
-    }
-  }
+  const delegates = await listActiveDelegates(tenantId, [userId], conn);
+  const others = delegates.filter((delegate) => delegate.userId !== instance.created_by);
+  await notifyRecipients(tenantId, instance.id, templateName, others, context, conn);
 }
 
 async function notifyEmails(tenantId, workflowInstanceId, templateName, emails, context) {
-  const { subject, body } = TEMPLATES[templateName](context);
-  await Promise.all(
-    emails.map((email) => enqueueNotification(tenantId, workflowInstanceId, email, subject, body, null))
-  );
+  await Promise.all(emails.map((email) => enqueueNotification(tenantId, workflowInstanceId, templateName, { email }, context)));
 }
 
 /**

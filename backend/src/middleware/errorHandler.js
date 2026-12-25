@@ -1,10 +1,12 @@
+const { sendError } = require('../i18n');
+
 function errorHandler(err, req, res, next) { // eslint-disable-line no-unused-vars
   if (err.isAppError) {
-    return res.status(err.statusCode).json({ error: err.message });
+    return sendError(req, res, err.statusCode, err.text, err.values);
   }
 
   console.error(err);
-  return res.status(500).json({ error: 'Internal server error' });
+  return sendError(req, res, 500, 'Internal server error');
 }
 
 module.exports = errorHandler;

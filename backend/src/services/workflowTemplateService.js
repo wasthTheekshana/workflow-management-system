@@ -251,7 +251,8 @@ async function parseStageOfList(tenantId, stage, index, questions) {
   } catch (err) {
     if (!err.isAppError) throw err;
     const name = typeof stage.name === 'string' && stage.name.trim();
-    throw new AppError(err.statusCode, `Stage ${index + 1}${name ? ` (${name})` : ''}: ${err.message}`);
+    const values = { number: index + 1, name, problem: err };
+    throw new AppError(err.statusCode, name ? 'Stage {number} ({name}): {problem}' : 'Stage {number}: {problem}', values);
   }
 }
 
@@ -260,7 +261,7 @@ async function parseStageOfList(tenantId, stage, index, questions) {
 async function saveWorkflowStages(tenantId, workflowTemplateId, { stages, expectedUpdatedAt }) {
   await assertIsLiveWorkflow(tenantId, workflowTemplateId);
   if (!Array.isArray(stages) || stages.length === 0 || stages.length > MAX_STAGES) {
-    throw new AppError(400, `A workflow needs between 1 and ${MAX_STAGES} stages`);
+    throw new AppError(400, 'A workflow needs between 1 and {limit} stages', { limit: MAX_STAGES });
   }
   const questions = await listQuestions(tenantId, workflowTemplateId);
   const rows = [];

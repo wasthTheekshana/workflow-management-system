@@ -62,7 +62,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 export async function apiFetchBlob(path: string): Promise<Blob> {
   const response = await baseFetch(path);
   if (!response.ok) {
-    throw new ApiError(response.status, 'Failed to download file');
+    const body = await response.json().catch(() => null);
+    throw new ApiError(response.status, body?.error || 'Failed to download file');
   }
   return response.blob();
 }

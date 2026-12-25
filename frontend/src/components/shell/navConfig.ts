@@ -1,6 +1,8 @@
 export interface NavItem {
   to: string;
   label: string;
+  // Administrators have a page of their own for the same thing.
+  hideForAdmins?: boolean;
 }
 export interface NavGroup {
   label: string;
@@ -14,6 +16,7 @@ export const NAV_GROUPS: NavGroup[] = [
     items: [
       { to: '/my-tasks', label: 'My tasks' },
       { to: '/instances/new', label: 'Start document' },
+      { to: '/requests', label: 'Find requests', hideForAdmins: true },
     ],
   },
   {
@@ -23,7 +26,7 @@ export const NAV_GROUPS: NavGroup[] = [
       { to: '/admin/workflow-templates', label: 'Workflows' },
       { to: '/admin/template-files', label: 'Templates' },
       { to: '/admin/document-types', label: 'Document types' },
-      { to: '/admin/instances', label: 'All instances' },
+      { to: '/admin/instances', label: 'All requests' },
       { to: '/admin/groups', label: 'Groups' },
       { to: '/admin/roles', label: 'Roles' },
       { to: '/admin/users', label: 'Users' },

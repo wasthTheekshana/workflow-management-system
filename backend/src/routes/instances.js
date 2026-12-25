@@ -32,9 +32,11 @@ const {
 } = require('../services/attachmentService');
 const { assertCanAccessInstance, assertCanAddFiles, isParticipant } = require('../services/instanceAccessService');
 const { listMyTasks, getInstanceHistory } = require('../services/dashboardService');
+const { searchInstances, exportInstances } = require('../services/instanceSearchService');
 const { buildInstanceEditConfig } = require('../services/documentEditingService');
 const { listInstanceVersions, compareInstanceVersions } = require('../services/documentDiffService');
 const { stageApplies } = require('../utils/stageConditions');
+const { translator, languageOf } = require('../i18n');
 
 const router = express.Router();
 
@@ -55,6 +57,25 @@ router.get('/my-tasks', async (req, res, next) => {
   try {
     const tasks = await listMyTasks(req.user.tenantId, req.user.userId);
     res.status(200).json(tasks);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/search', async (req, res, next) => {
+  try {
+    res.status(200).json(await searchInstances(req.user, req.query));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/search/export', async (req, res, next) => {
+  try {
+    const file = await exportInstances(req.user, req.query, translator(languageOf(req)));
+    res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.attachment('requests.xlsx');
+    res.send(file);
   } catch (err) {
     next(err);
   }

@@ -7,7 +7,7 @@ import { EmptyState, InlineError, PageHeader, Panel, Spinner } from '../../compo
 export function LeavePage() {
   const queryClient = useQueryClient();
   const { data: covers, isLoading, error } = useQuery({ queryKey: ['adminLeave'], queryFn: listAllLeave });
-  const { data: users } = useQuery({ queryKey: ['adminUsers'], queryFn: listUsers });
+  const { data: users } = useQuery({ queryKey: ['users'], queryFn: listUsers });
   const activeUsers = users?.filter((user) => user.is_active) ?? [];
 
   async function refresh() {

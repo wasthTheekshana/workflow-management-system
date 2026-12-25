@@ -119,7 +119,7 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
   // Cycle time for completed instances
   const cycleTimesHours = completedInstances.map((i) => {
     const start = new Date(i.created_at).getTime();
-    const end = new Date(i.updated_at).getTime();
+    const end = new Date(i.finished_at || i.updated_at).getTime();
     return Math.max(0, (end - start) / (1000 * 60 * 60));
   });
 
@@ -272,7 +272,7 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
 
     const tmplCycleTimes = tmplCompleted.map((i) => {
       const start = new Date(i.created_at).getTime();
-      const end = new Date(i.updated_at).getTime();
+      const end = new Date(i.finished_at || i.updated_at).getTime();
       return Math.max(0, (end - start) / (1000 * 60 * 60));
     });
 

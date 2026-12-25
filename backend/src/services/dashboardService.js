@@ -125,7 +125,7 @@ async function listMyTasks(tenantId, userId) {
     .where({ 'workflow_instances.tenant_id': tenantId, 'workflow_instances.created_by': userId })
     .whereIn('workflow_instances.status', ['completed', 'rejected', 'cancelled'])
     .select('workflow_instances.*', 'document_types.name as document_type_name')
-    .orderBy('workflow_instances.updated_at', 'desc');
+    .orderBy('workflow_instances.finished_at', 'desc');
 
   return { assignedToMe, waitingOnOthers, completed };
 }

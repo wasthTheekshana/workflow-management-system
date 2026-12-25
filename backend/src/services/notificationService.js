@@ -53,7 +53,7 @@ const TEMPLATES = {
     subject: `Needs attention: ${documentTypeName} — ${stageName}`,
     body: `"${documentTypeName}" (${ticket}) is overdue at the "${stageName}" stage. ${
       isAnyoneTold ? 'The people it is waiting for have been told too.' : 'Nobody active is assigned to it.'
-    } An administrator can give it to someone else under All Instances.`,
+    } An administrator can give it to someone else under All requests.`,
   }),
   leave_cover: ({ awayName, startsAt, endsAt, timeZone }) => ({
     subject: `You are covering for ${awayName}`,

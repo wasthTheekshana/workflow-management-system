@@ -21,7 +21,7 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
           <div key={group.label} className="mb-5">
             <div className="px-3 pb-1 text-xs font-medium text-[#8D9AB5]">{group.label}</div>
             <ul className="space-y-0.5">
-              {group.items.map((item) => (
+              {group.items.filter((item) => !(item.hideForAdmins && decoded?.isAdmin)).map((item) => (
                 <li key={item.to}>
                   <NavLink to={item.to} className={itemClass} onClick={onNavigate}>
                     {item.label}

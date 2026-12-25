@@ -227,7 +227,7 @@ async function addWorkflowStage(tenantId, workflowTemplateId, input) {
 
 // Updates an existing stage. Documents already running keep the stages they
 // started with (see editTemplateStages); to move one of those to a different
-// person, an admin reassigns it from All Instances.
+// person, an admin reassigns it from All requests.
 async function updateWorkflowStage(tenantId, workflowTemplateId, stageOrder, input) {
   await assertIsLiveWorkflow(tenantId, workflowTemplateId);
   assertStageOrder(stageOrder);

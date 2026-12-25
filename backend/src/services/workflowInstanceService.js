@@ -711,7 +711,7 @@ async function advanceInstance(trx, { instance, documentType }, actorId, comment
         claimed_by: null,
         ...(await enterStage(tenantId, nextStage, trx)),
       }
-    : { status: 'completed', stage_due_at: null };
+    : { status: 'completed', stage_due_at: null, finished_at: trx.fn.now() };
 
   const [updated] = await trx('workflow_instances')
     .where({ tenant_id: tenantId, id: instance.id })
@@ -982,7 +982,7 @@ async function rejectInstance(tenantId, userId, instanceId, comment, expectedSta
 
     const [updated] = await trx('workflow_instances')
       .where({ tenant_id: tenantId, id: instanceId })
-      .update({ status: 'rejected', stage_due_at: null })
+      .update({ status: 'rejected', stage_due_at: null, finished_at: trx.fn.now() })
       .returning('*');
 
     await trx('stage_actions').insert({
@@ -1181,7 +1181,7 @@ async function cancelInstance(tenantId, userId, isAdmin, instanceId, comment) {
         status: 'cancelled',
         claimed_by: null,
         stage_due_at: null,
-        updated_at: trx.fn.now(),
+        finished_at: trx.fn.now(),
       })
       .returning('*');
 

@@ -21,6 +21,7 @@ export interface WorkflowInstance {
   is_overdue?: boolean;
   created_at: string;
   updated_at: string;
+  finished_at: string | null;
 }
 
 export interface StageInfo {
@@ -275,19 +276,6 @@ export interface AdminInstanceListItem extends WorkflowInstance {
   claimant_email: string | null;
   claimant_name: string | null;
   currentStage: StageInfo | null;
-}
-
-export function listAdminInstances(params?: {
-  status?: string;
-  documentTypeId?: string;
-  isOverdue?: boolean | string;
-}): Promise<AdminInstanceListItem[]> {
-  const searchParams = new URLSearchParams();
-  if (params?.status) searchParams.append('status', params.status);
-  if (params?.documentTypeId) searchParams.append('documentTypeId', params.documentTypeId);
-  if (params?.isOverdue !== undefined) searchParams.append('isOverdue', String(params.isOverdue));
-  const qs = searchParams.toString();
-  return apiFetch(`/admin/instances${qs ? `?${qs}` : ''}`);
 }
 
 // `fromUserId` names whom the person replaces, where several people decide.

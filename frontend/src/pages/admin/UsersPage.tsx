@@ -8,7 +8,7 @@ import { Badge, Button, Column, ConfirmSheet, DataTable, EmptyState, Field, Inli
 export function UsersPage() {
   const queryClient = useQueryClient();
   const { decoded } = useAuth();
-  const { data: users, isLoading, error: loadError } = useQuery({ queryKey: ['adminUsers'], queryFn: listUsers });
+  const { data: users, isLoading, error: loadError } = useQuery({ queryKey: ['users'], queryFn: listUsers });
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
   const [password, setPassword] = useState('');
@@ -26,7 +26,7 @@ export function UsersPage() {
       setPassword('');
       setIsAdmin(false);
       setSheetOpen(false);
-      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create user'),
   });
@@ -34,12 +34,12 @@ export function UsersPage() {
   const activeMutation = useMutation({
     mutationFn: ({ user, isActive }: { user: AdminUser; isActive: boolean }) => setUserActive(user.id, isActive),
     onSuccess: ({ blockedInstanceCount }, { user }) => {
-      queryClient.invalidateQueries({ queryKey: ['adminUsers'] });
+      queryClient.invalidateQueries({ queryKey: ['users'] });
       queryClient.invalidateQueries({ queryKey: ['users'] });
       if (blockedInstanceCount > 0) {
         setListMessage({
           kind: 'warning',
-          text: `${blockedInstanceCount} running document(s) were waiting on ${user.full_name || user.email}. Reassign them from All Instances.`,
+          text: `${blockedInstanceCount} running document(s) were waiting on ${user.full_name || user.email}. Reassign them from All requests.`,
         });
       }
     },

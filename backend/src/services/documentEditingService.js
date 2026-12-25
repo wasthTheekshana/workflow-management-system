@@ -3,6 +3,7 @@ const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { validateEnv } = require('../config/env');
 const { assertUuid } = require('../utils/validation');
+const { assertHasDocument } = require('../utils/requestForm');
 const { findEditorIdentity } = require('./actingIdentityService');
 const { signDownloadToken } = require('../utils/downloadToken');
 const { getInstanceDetail, getCurrentFileInfo } = require('./workflowInstanceService');
@@ -80,6 +81,7 @@ async function buildTemplateEditConfig(tenantId, templateFileId, adminUserId) {
 
 async function buildInstanceEditConfig(tenantId, instanceId, userId) {
   const { instance, stage, documentType } = await getInstanceDetail(tenantId, instanceId);
+  assertHasDocument(instance);
   if (documentType.content_format !== 'docx') {
     throw new AppError(400, 'This instance is not a docx document; use the rich-text editor instead');
   }

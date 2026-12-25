@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
+const { parseFormFields } = require('../utils/requestForm');
 
 const DEFAULT_ALLOWED_EXTENSIONS = ['docx'];
 const DEFAULT_MAX_UPLOAD_SIZE_BYTES = 10 * 1024 * 1024;
@@ -15,9 +16,14 @@ async function assertBelongsToTenant(tenantId, table, id, label) {
 }
 
 async function createDocumentType(tenantId, input) {
-  const { name, templateFileId, workflowMode, workflowTemplateId, allowedExtensions, maxUploadSizeBytes } = input;
+  const { name, templateFileId, workflowMode, workflowTemplateId, allowedExtensions, maxUploadSizeBytes, formFields } = input;
   assertRequiredString(name, 'name');
-  await assertBelongsToTenant(tenantId, 'template_files', templateFileId, 'templateFileId');
+  // A form can stand on its own; anything else needs a document.
+  const hasDocument = formFields === undefined || (templateFileId !== undefined && templateFileId !== null);
+  if (hasDocument) {
+    await assertBelongsToTenant(tenantId, 'template_files', templateFileId, 'templateFileId');
+  }
+  const parsedFields = formFields === undefined ? [] : parseFormFields(formFields);
 
   const mode = workflowMode === undefined ? 'predefined' : workflowMode;
   if (!WORKFLOW_MODES.includes(mode)) {
@@ -36,7 +42,8 @@ async function createDocumentType(tenantId, input) {
     .insert({
       tenant_id: tenantId,
       name,
-      template_file_id: templateFileId,
+      template_file_id: hasDocument ? templateFileId : null,
+      form_fields: JSON.stringify(parsedFields),
       workflow_mode: mode,
       workflow_template_id: resolvedWorkflowTemplateId,
       allowed_extensions: JSON.stringify(
@@ -68,8 +75,8 @@ async function getDocumentType(tenantId, id) {
 }
 
 async function updateDocumentType(tenantId, id, input) {
-  await getDocumentType(tenantId, id);
-  const { name, allowedExtensions, maxUploadSizeBytes } = input;
+  const current = await getDocumentType(tenantId, id);
+  const { name, allowedExtensions, maxUploadSizeBytes, formFields } = input;
 
   const updates = {};
   if (name !== undefined) {
@@ -87,6 +94,10 @@ async function updateDocumentType(tenantId, id, input) {
       throw new AppError(400, 'maxUploadSizeBytes must be a positive integer');
     }
     updates.max_upload_size_bytes = maxUploadSizeBytes;
+  }
+
+  if (formFields !== undefined) {
+    updates.form_fields = JSON.stringify(parseFormFields(formFields, current.form_fields));
   }
 
   if (Object.keys(updates).length === 0) {

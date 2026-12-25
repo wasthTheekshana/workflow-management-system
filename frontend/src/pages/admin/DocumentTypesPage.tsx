@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   createDocumentType,
@@ -10,6 +11,7 @@ import {
 import { listTemplateFiles } from '../../api/templateFiles';
 import { listWorkflowTemplates } from '../../api/workflowTemplates';
 import { ApiError } from '../../api/client';
+import { countQuestions } from '../../utils/form';
 import {
   Badge,
   Button,
@@ -19,6 +21,7 @@ import {
   Field,
   InlineError,
   Input,
+  LinkButton,
   PageHeader,
   Select,
   Sheet,
@@ -27,7 +30,11 @@ import {
 
 type DocumentTypeRow = NonNullable<Awaited<ReturnType<typeof listDocumentTypes>>>[number];
 
+// Chosen instead of a template file for types that are only a form.
+const FORM_ONLY = 'form-only';
+
 export function DocumentTypesPage() {
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: documentTypes, isLoading, error: loadError } = useQuery({ queryKey: ['documentTypes'], queryFn: listDocumentTypes });
   const { data: templateFiles } = useQuery({ queryKey: ['templateFiles'], queryFn: listTemplateFiles });
@@ -50,17 +57,19 @@ export function DocumentTypesPage() {
     mutationFn: () =>
       createDocumentType({
         name,
-        templateFileId,
+        ...(templateFileId === FORM_ONLY ? { formFields: [] } : { templateFileId }),
         workflowMode,
         workflowTemplateId: workflowMode === 'predefined' ? workflowTemplateId : undefined,
       }),
-    onSuccess: () => {
+    onSuccess: (created) => {
       setName('');
       setTemplateFileId('');
       setWorkflowMode('predefined');
       setWorkflowTemplateId('');
       setSheetOpen(false);
       invalidate();
+      // A form needs its questions before anyone can use it.
+      if (!created.template_file_id) navigate(`/admin/document-types/${created.id}`);
     },
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to create document type'),
   });
@@ -118,6 +127,16 @@ export function DocumentTypesPage() {
         ),
     },
     {
+      key: 'content',
+      header: 'Content',
+      cell: (dt) => {
+        if (dt.form_fields.length === 0) {
+          return dt.template_file_id ? 'Document' : <Badge tone="due">No questions yet</Badge>;
+        }
+        return `${dt.template_file_id ? 'Document and form' : 'Form'} with ${countQuestions(dt.form_fields)}`;
+      },
+    },
+    {
       key: 'mode',
       header: 'Workflow',
       cell: (dt) => <Badge tone="neutral">{dt.workflow_mode === 'adhoc' ? 'Ad-hoc' : 'Predefined'}</Badge>,
@@ -137,6 +156,9 @@ export function DocumentTypesPage() {
               Edit
             </Button>
           )}
+          <LinkButton to={`/admin/document-types/${dt.id}`} variant="secondary" aria-label={`Form of ${dt.name}`}>
+            Form
+          </LinkButton>
           <Button type="button" variant="danger-ghost" onClick={() => deleteMutation.mutate(dt.id)}>
             Delete
           </Button>
@@ -190,9 +212,17 @@ export function DocumentTypesPage() {
           <Field label="Name">
             <Input type="text" required value={name} onChange={(e) => setName(e.target.value)} />
           </Field>
-          <Field label="Template file">
+          <Field
+            label="Template file"
+            hint={
+              templateFileId === FORM_ONLY
+                ? 'You add the questions next.'
+                : 'People can also fill in a form with the document. Add its questions after creating the type.'
+            }
+          >
             <Select required value={templateFileId} onChange={(e) => setTemplateFileId(e.target.value)}>
               <option value="">Select a template file</option>
+              <option value={FORM_ONLY}>No document, only a form</option>
               {templateFiles?.map((tf) => (
                 <option key={tf.id} value={tf.id}>
                   {tf.name}

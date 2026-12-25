@@ -39,14 +39,14 @@ export function Field({ label, hint, error, children }: { label: string; hint?: 
     : children;
   return (
     <div className="mb-4">
-      <label htmlFor={id} className="mb-1 block font-medium text-ink">
+      <label htmlFor={id} className="mb-1 block break-words font-medium text-ink">
         {label}
       </label>
       {control}
       {error ? (
-        <p id={`${id}-err`} className="mt-1 text-sm text-status-overdue">{error}</p>
+        <p id={`${id}-err`} className="mt-1 break-words text-sm text-status-overdue">{error}</p>
       ) : hint ? (
-        <p id={`${id}-hint`} className="mt-1 text-sm text-muted">{hint}</p>
+        <p id={`${id}-hint`} className="mt-1 break-words text-sm text-muted">{hint}</p>
       ) : null}
     </div>
   );

@@ -5,11 +5,13 @@ import { getMyTasks, TaskListItem } from '../api/instances';
 import { useWorkingHours } from '../api/workingHours';
 import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
+import { summarizeAnswers } from '../utils/form';
 import { Badge, EmptyState, InlineError, LinkButton, PageHeader, Spinner, Tabs, statusTone, tabPanelProps } from '../components/ui';
 
 function TaskCard({ task }: { task: TaskListItem }) {
   const { data: workingHours } = useWorkingHours();
   const sla = getSlaBadgeInfo(task.stage_due_at, task.is_overdue, task.status);
+  const answers = summarizeAnswers(task.form_fields, task.form_values);
   const edge = sla?.isOverdue ? 'border-l-status-overdue' : sla?.isApproaching ? 'border-l-status-due' : 'border-l-transparent';
   return (
     <Link
@@ -22,6 +24,7 @@ function TaskCard({ task }: { task: TaskListItem }) {
         </div>
         {sla && <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs ${sla.className}`}>{sla.label}</span>}
       </div>
+      {answers && <p className="mt-1 truncate text-body">{answers}</p>}
       <div className="mt-2 flex flex-wrap items-center gap-2 text-muted">
         <span>{task.currentStage ? task.currentStage.name : 'No active stage'}</span>
         <Badge tone={statusTone(task.status)}>{task.status.replace(/_/g, ' ')}</Badge>

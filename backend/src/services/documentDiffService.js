@@ -2,6 +2,7 @@ const { diffArrays } = require('diff');
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid } = require('../utils/validation');
+const { assertHasDocument } = require('../utils/requestForm');
 const { readStoredDocumentText } = require('./documentTextService');
 
 function extractText(content) {
@@ -123,6 +124,7 @@ async function compareInstanceVersions(tenantId, instanceId, fromVer, toVer) {
   if (!instance) {
     throw new AppError(404, 'Workflow instance not found');
   }
+  assertHasDocument(instance);
 
   const allVersions = await db('instance_versions')
     .leftJoin('users', function () {

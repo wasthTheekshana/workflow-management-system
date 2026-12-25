@@ -1,11 +1,10 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
-const { parseTimeZone } = require('../utils/validation');
+const { parseTimeZone, isRealDate } = require('../utils/validation');
 const { createCalendar, AROUND_THE_CLOCK } = require('../utils/workingTime');
 
 const HOUR = 3600 * 1000;
 const TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
 const MAX_HOLIDAYS = 500;
 const MAX_HOLIDAY_NAME_LENGTH = 100;
 const BATCH_SIZE = 200;
@@ -44,12 +43,6 @@ function parseDays(days) {
   });
   assertNoneTwice(parsed.map(({ day }) => day), 'Each day can be listed only once');
   return parsed.sort((a, b) => a.day - b.day);
-}
-
-function isRealDate(value) {
-  if (typeof value !== 'string' || !DATE.test(value)) return false;
-  const date = new Date(`${value}T00:00:00Z`);
-  return !Number.isNaN(date.getTime()) && date.toISOString().startsWith(value);
 }
 
 function parseHolidays(holidays = []) {

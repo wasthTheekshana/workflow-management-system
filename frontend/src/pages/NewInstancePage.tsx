@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useMutation, useQuery } from '@tanstack/react-query';
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AdhocStageInput,
   listStartableDocumentTypes,
@@ -12,12 +12,26 @@ import { listVisibleGroups } from '../api/groups';
 import { ApiError } from '../api/client';
 import { emptyStageRow, StageBuilder, StageRow } from '../components/StageBuilder';
 import { RichTextEditor } from '../components/RichTextEditor';
+import { FormAnswers } from '../components/form/FormAnswers';
+import { FormFields } from '../components/form/FormFields';
+import { FormDraft, readForm } from '../utils/form';
 import { Button, Field, InlineError, Input, PageHeader, Panel, Select, Spinner } from '../components/ui';
 
 type StartMode = 'existing' | 'own-document';
 
+function toStageInput(row: StageRow): AdhocStageInput {
+  return {
+    name: row.name,
+    assigneeType: row.assigneeType,
+    assigneeId: row.assigneeId,
+    assigneeGroupLevel: row.assigneeGroupLevel,
+    slaHours: row.slaHours,
+  };
+}
+
 export function NewInstancePage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { data: documentTypes, isLoading, isError: typesFailed } = useQuery({
     queryKey: ['startableDocumentTypes'],
     queryFn: listStartableDocumentTypes,
@@ -28,12 +42,14 @@ export function NewInstancePage() {
   const [mode, setMode] = useState<StartMode>('existing');
   const [error, setError] = useState<string | null>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [attempted, setAttempted] = useState(false);
+  const [attempts, setAttempts] = useState(0);
+  const attempted = attempts > 0;
   const errorRef = useRef<HTMLDivElement>(null);
 
   // "Use an existing document type" mode
   const [documentTypeId, setDocumentTypeId] = useState('');
   const [stageRows, setStageRows] = useState<StageRow[]>([emptyStageRow()]);
+  const [formDraft, setFormDraft] = useState<FormDraft>({});
 
   // "Start from my own document" mode
   const [ownName, setOwnName] = useState('');
@@ -44,21 +60,21 @@ export function NewInstancePage() {
 
   const selectedDocumentType = documentTypes?.find((dt) => dt.id === documentTypeId);
   const isAdhoc = selectedDocumentType?.workflow_mode === 'adhoc';
+  const formFields = selectedDocumentType?.form_fields ?? [];
+  const hasForm = formFields.length > 0;
+  const form = readForm(formFields, formDraft);
 
   const startMutation = useMutation({
-    mutationFn: () => {
-      const stages: AdhocStageInput[] | undefined = isAdhoc
-        ? stageRows.map((row) => ({
-            name: row.name,
-            assigneeType: row.assigneeType,
-            assigneeId: row.assigneeId,
-            assigneeGroupLevel: row.assigneeGroupLevel,
-          }))
-        : undefined;
-      return startInstance(documentTypeId, stages);
-    },
+    mutationFn: () =>
+      startInstance(documentTypeId, isAdhoc ? stageRows.map(toStageInput) : undefined, hasForm ? form.values : undefined),
     onSuccess: (instance) => navigate(`/instances/${instance.id}`),
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to start document'),
+    onError: async (err) => {
+      // The form may have been changed meanwhile: show it as it is now, with
+      // the answers already given.
+      await queryClient.invalidateQueries({ queryKey: ['startableDocumentTypes'] });
+      if (err instanceof ApiError && (err.status === 400 || err.status === 409)) goTo(2);
+      setError(err instanceof ApiError ? err.message : 'Failed to start document');
+    },
   });
 
   const startFromOwnDocumentMutation = useMutation({
@@ -68,12 +84,7 @@ export function NewInstancePage() {
         contentFormat: ownContentFormat,
         file: ownContentFormat === 'docx' ? ownFile ?? undefined : undefined,
         content: ownContentFormat === 'richtext' ? ownContent : undefined,
-        stages: ownStageRows.map((row) => ({
-          name: row.name,
-          assigneeType: row.assigneeType,
-          assigneeId: row.assigneeId,
-          assigneeGroupLevel: row.assigneeGroupLevel,
-        })),
+        stages: ownStageRows.map(toStageInput),
       }),
     onSuccess: (instance) => navigate(`/instances/${instance.id}`),
     onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to start document'),
@@ -94,7 +105,8 @@ export function NewInstancePage() {
   }
 
   const canSubmitExisting =
-    Boolean(documentTypeId) &&
+    Boolean(selectedDocumentType) &&
+    form.isComplete &&
     (!isAdhoc || stageRows.every((row) => row.name.trim().length > 0 && row.assigneeId.length > 0));
 
   const canSubmitOwnDocument =
@@ -115,13 +127,13 @@ export function NewInstancePage() {
 
   function goTo(next: 1 | 2 | 3) {
     setStep(next);
-    setAttempted(false);
+    setAttempts(0);
     setError(null);
   }
 
   function handleContinue() {
     if (!canAdvance) {
-      setAttempted(true);
+      setAttempts(attempts + 1);
       return;
     }
     goTo((step + 1) as 2 | 3);
@@ -231,11 +243,14 @@ export function NewInstancePage() {
                     }}
                   >
                     <option value="">Select a document type</option>
-                    {documentTypes?.map((dt) => (
-                      <option key={dt.id} value={dt.id}>
-                        {dt.name}
-                      </option>
-                    ))}
+                    {documentTypes?.map((dt) => {
+                      const isEmpty = !dt.template_file_id && dt.form_fields.length === 0;
+                      return (
+                        <option key={dt.id} value={dt.id} disabled={isEmpty}>
+                          {isEmpty ? `${dt.name} (has no questions yet)` : dt.name}
+                        </option>
+                      );
+                    })}
                   </Select>
                 </Field>
               ) : (
@@ -246,6 +261,14 @@ export function NewInstancePage() {
 
           {step === 2 && mode === 'existing' && (
             <>
+              {hasForm && (
+                <FormFields
+                  fields={formFields}
+                  draft={formDraft}
+                  onChange={(id, typed) => setFormDraft((current) => ({ ...current, [id]: typed }))}
+                  attempts={attempts}
+                />
+              )}
               {isAdhoc ? (
                 <>
                   <StageBuilder
@@ -262,7 +285,7 @@ export function NewInstancePage() {
                     <p role="alert" className="mt-2 text-sm text-status-overdue">{stagesMessage}</p>
                   )}
                 </>
-              ) : (
+              ) : !hasForm && (
                 <p className="text-muted">
                   {selectedDocumentType?.name ?? 'This document type'} follows a fixed workflow, so there is nothing more to
                   add. Continue to review.
@@ -340,8 +363,16 @@ export function NewInstancePage() {
                 <>
                   <div>
                     <dt className="text-sm text-muted">Document type</dt>
-                    <dd className="font-medium text-ink">{selectedDocumentType?.name}</dd>
+                    <dd className="break-words font-medium text-ink">{selectedDocumentType?.name}</dd>
                   </div>
+                  {hasForm && (
+                    <div>
+                      <dt className="mb-2 text-sm text-muted">Your answers</dt>
+                      <dd className="rounded-control border border-rule p-4">
+                        <FormAnswers fields={formFields} values={form.values} />
+                      </dd>
+                    </div>
+                  )}
                   {isAdhoc ? (
                     renderStageReview(stageRows)
                   ) : (

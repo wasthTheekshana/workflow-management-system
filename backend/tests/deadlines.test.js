@@ -23,6 +23,12 @@ beforeEach(async () => {
   boss = await createUser(tenantId);
 });
 
+// Every check goes past all open documents, so none may be left for the next
+// test, not even by a test that failed halfway.
+afterEach(async () => {
+  await db('workflow_instances').where({ tenant_id: tenantId }).update({ status: 'cancelled' });
+});
+
 afterAll(async () => {
   await removeTenants(...tenants);
   await db.destroy();
@@ -195,8 +201,7 @@ describe('when the deadline has passed', () => {
 
     expect(await runAndCollect(id)).toEqual(['admin: Needs attention', 'approver: Overdue']);
     error.mockRestore();
-    await db('workflow_instances').where({ tenant_id: tenantId }).update({ status: 'cancelled' });
-  });
+  }, 30000);
 
   it('copes with very long names', async () => {
     const id = await startDocument([forUser(approver, { name: 'S'.repeat(255) }), forUser(colleague, { name: 'T'.repeat(255) })]);

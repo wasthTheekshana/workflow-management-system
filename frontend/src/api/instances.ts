@@ -69,14 +69,25 @@ export interface StageApprovalsSummary {
   eligibleApprovers: EligibleApproverStatus[];
 }
 
+export interface InstanceReference {
+  id: string;
+  ticket_number: number;
+}
+
 export interface InstanceWithStage extends WorkflowInstance {
   currentStage: StageInfo;
   // Null when the request is only a form, without a document.
   contentFormat: ContentFormat | null;
   workflowStages?: StageInfo[];
   stageApprovals?: StageApprovalsSummary;
-  // The colleague on leave in whose name the user can act here.
+  // What the user can do here now, and the colleague on leave they would do it for.
+  canDecide: boolean;
+  canEdit: boolean;
+  canClaim: boolean;
   actingFor: VisibleUser | null;
+  // The rejected or cancelled request this one replaces, and the one that replaced it.
+  resubmittedFrom: InstanceReference | null;
+  resubmittedAs: InstanceReference | null;
   canAddFiles: boolean;
 }
 
@@ -274,10 +285,16 @@ export function listAdminInstances(params?: {
   return apiFetch(`/admin/instances${qs ? `?${qs}` : ''}`);
 }
 
-export function reassignInstance(id: string, userId: string, comment?: string): Promise<WorkflowInstance> {
+// `fromUserId` names whom the person replaces, where several people decide.
+export function reassignInstance(
+  id: string,
+  userId: string,
+  comment?: string,
+  fromUserId?: string,
+): Promise<WorkflowInstance> {
   return apiFetch(`/admin/instances/${id}/reassign`, {
     method: 'POST',
-    body: JSON.stringify({ userId, comment }),
+    body: JSON.stringify({ userId, comment, fromUserId }),
   });
 }
 

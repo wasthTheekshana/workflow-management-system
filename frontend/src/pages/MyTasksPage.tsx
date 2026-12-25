@@ -6,6 +6,7 @@ import { useWorkingHours } from '../api/workingHours';
 import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
 import { summarizeAnswers } from '../utils/form';
+import { formatTicket } from '../utils/ticket';
 import { Badge, EmptyState, InlineError, LinkButton, PageHeader, Spinner, Tabs, statusTone, tabPanelProps } from '../components/ui';
 
 function TaskCard({ task }: { task: TaskListItem }) {
@@ -20,7 +21,7 @@ function TaskCard({ task }: { task: TaskListItem }) {
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0 break-words font-medium text-ink">
-          WF-{String(task.ticket_number).padStart(6, '0')} · {task.document_type_name}
+          {formatTicket(task.ticket_number)} · {task.document_type_name}
         </div>
         {sla && <span className={`shrink-0 rounded-full px-2.5 py-0.5 text-xs ${sla.className}`}>{sla.label}</span>}
       </div>

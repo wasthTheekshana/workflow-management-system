@@ -1,13 +1,14 @@
 import { useState, useMemo } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { listAdminInstances, reassignInstance, cancelInstance, AdminInstanceListItem } from '../../api/instances';
+import { listAdminInstances, reassignInstance, cancelInstance, getStageApprovals, AdminInstanceListItem } from '../../api/instances';
 import { listDocumentTypes } from '../../api/documentTypes';
 import { listUsers } from '../../api/users';
 import { ApiError } from '../../api/client';
 import { useWorkingHours } from '../../api/workingHours';
 import { formatLimit } from '../../utils/workingHours';
 import { getSlaBadgeInfo } from '../../utils/sla';
+import { formatTicket } from '../../utils/ticket';
 import {
   Badge,
   Button,
@@ -38,6 +39,7 @@ export function AdminInstancesPage() {
   // Reassignment Modal state
   const [reassigningInstance, setReassigningInstance] = useState<AdminInstanceListItem | null>(null);
   const [targetUserId, setTargetUserId] = useState<string>('');
+  const [replacedUserId, setReplacedUserId] = useState<string>('');
   const [reassignComment, setReassignComment] = useState<string>('');
   const [modalError, setModalError] = useState<string | null>(null);
 
@@ -70,11 +72,28 @@ export function AdminInstancesPage() {
     queryFn: listUsers,
   });
 
+  // Where several people decide, one of them is replaced or somebody is added.
+  const consensusType = reassigningInstance?.currentStage?.consensus_type;
+  const isParallelStage = consensusType === 'all' || consensusType === 'any';
+  const { data: stageApprovals, error: approversError } = useQuery({
+    queryKey: ['stageApprovals', reassigningInstance?.id],
+    queryFn: () => getStageApprovals(reassigningInstance!.id),
+    enabled: isParallelStage,
+    staleTime: 0,
+  });
+  const approvers = stageApprovals?.eligibleApprovers ?? [];
+  const nameOf = (userId: string, email: string) => users?.find((user) => user.id === userId)?.full_name || email;
+
   const reassignMutation = useMutation({
-    mutationFn: ({ instanceId, userId, comment }: { instanceId: string; userId: string; comment?: string }) =>
-      reassignInstance(instanceId, userId, comment),
+    mutationFn: ({ instanceId, userId, comment, fromUserId }: {
+      instanceId: string;
+      userId: string;
+      comment?: string;
+      fromUserId?: string;
+    }) => reassignInstance(instanceId, userId, comment, fromUserId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['adminInstances'] });
+      queryClient.invalidateQueries({ queryKey: ['stageApprovals'] });
       closeReassignModal();
     },
     onError: (err) => {
@@ -98,6 +117,7 @@ export function AdminInstancesPage() {
 
   function openReassignModal(instance: AdminInstanceListItem) {
     setReassigningInstance(instance);
+    setReplacedUserId('');
     setTargetUserId(instance.claimed_by || '');
     setReassignComment('');
     setModalError(null);
@@ -118,6 +138,7 @@ export function AdminInstancesPage() {
       instanceId: reassigningInstance.id,
       userId: targetUserId,
       comment: reassignComment.trim() || undefined,
+      fromUserId: (isParallelStage && replacedUserId) || undefined,
     });
   }
 
@@ -137,7 +158,7 @@ export function AdminInstancesPage() {
 
     const query = searchQuery.toLowerCase().trim();
     return instances.filter((inst) => {
-      const ticket = `wf-${String(inst.ticket_number).padStart(6, '0')}`.toLowerCase();
+      const ticket = formatTicket(inst.ticket_number).toLowerCase();
       const docName = (inst.document_type_name || '').toLowerCase();
       const creator = `${inst.creator_name || ''} ${inst.creator_email || ''}`.toLowerCase();
       const claimant = `${inst.claimant_name || ''} ${inst.claimant_email || ''}`.toLowerCase();
@@ -254,7 +275,7 @@ export function AdminInstancesPage() {
           onClick={(e) => e.stopPropagation()}
           className="break-words text-accent hover:underline"
         >
-          {`WF-${String(inst.ticket_number).padStart(6, '0')}`}
+          {formatTicket(inst.ticket_number)}
         </Link>
       ),
     },
@@ -467,7 +488,7 @@ export function AdminInstancesPage() {
         open={reassigningInstance !== null}
         title={
           reassigningInstance
-            ? `Reassign Instance WF-${String(reassigningInstance.ticket_number).padStart(6, '0')}`
+            ? `Reassign Instance ${formatTicket(reassigningInstance.ticket_number)}`
             : 'Reassign Instance'
         }
         onClose={() => { if (!reassignMutation.isPending) closeReassignModal(); }}
@@ -493,6 +514,22 @@ export function AdminInstancesPage() {
               Document: {reassigningInstance.document_type_name} | Current Stage:{' '}
               {reassigningInstance.currentStage?.name || 'N/A'}
             </p>
+            {isParallelStage && (
+              <Field
+                label="Instead of"
+                hint="Several people decide this stage. Choose who is replaced, or add one more approver."
+                error={approversError ? 'The approvers could not be loaded. Close this and try again.' : null}
+              >
+                <Select value={replacedUserId} onChange={(e) => setReplacedUserId(e.target.value)}>
+                  <option value="">Nobody: add one more approver</option>
+                  {approvers.filter((approver) => !approver.hasApproved).map((approver) => (
+                    <option key={approver.id} value={approver.id}>
+                      {nameOf(approver.id, approver.email)}
+                    </option>
+                  ))}
+                </Select>
+              </Field>
+            )}
             <Field label="Target Assignee">
               <Select required value={targetUserId} onChange={(e) => setTargetUserId(e.target.value)}>
                 <option value="">Select a user...</option>
@@ -522,7 +559,7 @@ export function AdminInstancesPage() {
         open={cancellingInstance !== null}
         title={
           cancellingInstance
-            ? `Cancel Instance WF-${String(cancellingInstance.ticket_number).padStart(6, '0')}`
+            ? `Cancel Instance ${formatTicket(cancellingInstance.ticket_number)}`
             : 'Cancel Instance'
         }
         onClose={() => { if (!cancelMutation.isPending) closeCancelModal(); }}

@@ -94,6 +94,16 @@ describe('edit-config endpoints', () => {
     expect(response.body.editorConfig.mode).toBe('edit');
   });
 
+  // Edits made in a tab that stays open over a weekend must still be saved.
+  it.each([
+    ['a document', () => `/instances/${instanceId}/edit-config`, assigneeToken],
+    ['a template', () => `/admin/template-files/${templateFileId}/edit-config`, adminToken],
+  ])('lets the editor of %s save for a week', async (_what, url, token) => {
+    const { body } = await request(app).get(url()).set('Authorization', `Bearer ${token}`);
+    const { iat, exp } = jwt.decode(new URL(body.editorConfig.callbackUrl).searchParams.get('callbackToken'));
+    expect(exp - iat).toBe(7 * 24 * 3600);
+  });
+
   it('builds a view-only config for the submitter, who cannot act on the instance', async () => {
     const response = await request(app)
       .get(`/instances/${instanceId}/edit-config`)

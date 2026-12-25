@@ -1,5 +1,5 @@
-import { ChangeEvent, useState } from 'react';
-import { useNavigate, useParams } from 'react-router-dom';
+import { ChangeEvent, useRef, useState } from 'react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   addInstanceContentVersion,
@@ -10,14 +10,13 @@ import {
   getCurrentContent,
   getInstance,
   getInstanceHistory,
+  InstanceReference,
   listStartableDocumentTypes,
   rejectInstance,
   resubmitInstance,
   sendBackInstance,
-  StageInfo,
   unclaimInstance,
   uploadInstanceVersion,
-  WorkflowInstance,
 } from '../api/instances';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../api/client';
@@ -33,6 +32,7 @@ import {
 import { useWorkingHours } from '../api/workingHours';
 import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
+import { formatTicket } from '../utils/ticket';
 import { DocumentPanel } from '../components/DocumentPanel';
 import { DocumentDiffViewer } from '../components/DocumentDiffViewer';
 import {
@@ -67,20 +67,32 @@ function formatBytes(bytes: number): string {
   return `${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
 }
 
-function canActLocally(stage: StageInfo, instance: WorkflowInstance, userId: string): boolean {
-  if (instance.claimed_by) {
-    return instance.claimed_by === userId;
-  }
-  if (stage.assignee_type === 'user') {
-    return stage.assignee_user_id === userId;
-  }
-  return false;
+function ResubmissionNote({ text, to, canOpen }: { text: string; to: InstanceReference; canOpen: boolean }) {
+  const ticket = formatTicket(to.ticket_number);
+  return (
+    <p className="mb-4 rounded-control border border-rule bg-surface px-3 py-2 text-muted">
+      {text}{' '}
+      {canOpen ? (
+        <Link to={`/instances/${to.id}`} className="font-medium text-accent hover:underline">
+          {ticket}
+        </Link>
+      ) : (
+        ticket
+      )}
+      .
+    </p>
+  );
 }
 
 const DETAIL_TABS_PREFIX = 'instance-detail';
 
+// A fresh page for each document, so nothing typed for one can end up in another.
 export function InstanceDetailPage() {
   const { id } = useParams<{ id: string }>();
+  return <InstanceDetail key={id} id={id!} />;
+}
+
+function InstanceDetail({ id }: { id: string }) {
   const { decoded } = useAuth();
   const navigate = useNavigate();
   const queryClient = useQueryClient();
@@ -99,6 +111,7 @@ export function InstanceDetailPage() {
   const [attachmentToDelete, setAttachmentToDelete] = useState<InstanceAttachment | null>(null);
   const [hasUnsentEdits, setHasUnsentEdits] = useState(false);
   const [isResubmitOpen, setIsResubmitOpen] = useState(false);
+  const unsavedText = useRef<unknown>(null);
 
   const {
     data: detail,
@@ -106,25 +119,24 @@ export function InstanceDetailPage() {
     error: detailError,
   } = useQuery({
     queryKey: ['instance', id],
-    queryFn: () => getInstance(id!),
-    enabled: Boolean(id),
+    queryFn: () => getInstance(id),
     // A refusal (403/404) will not change on retry; show it straight away.
     retry: (failureCount, err) => !(err instanceof ApiError) && failureCount < 3,
   });
   const { data: history, isLoading: isHistoryLoading } = useQuery({
     queryKey: ['instanceHistory', id],
-    queryFn: () => getInstanceHistory(id!),
-    enabled: Boolean(id),
+    queryFn: () => getInstanceHistory(id),
   });
   const { data: instanceComments, error: instanceCommentsError } = useQuery({
     queryKey: ['instanceComments', id],
-    queryFn: () => listComments(id!),
-    enabled: Boolean(id),
+    queryFn: () => listComments(id),
     retry: false,
   });
   const isRichText = detail?.contentFormat === 'richtext';
   const canResubmit =
-    (detail?.status === 'rejected' || detail?.status === 'cancelled') && detail.created_by === decoded?.userId;
+    (detail?.status === 'rejected' || detail?.status === 'cancelled') &&
+    detail.created_by === decoded?.userId &&
+    !detail.resubmittedAs;
   // Resubmitting answers the form as it is now, not as it was.
   const {
     data: documentTypes,
@@ -138,13 +150,12 @@ export function InstanceDetailPage() {
   const formNow = documentTypes?.find((type) => type.id === detail?.document_type_id)?.form_fields ?? [];
   const { data: currentContent, error: contentError } = useQuery({
     queryKey: ['instanceContent', id],
-    queryFn: () => getCurrentContent(id!),
-    enabled: Boolean(id) && isRichText,
+    queryFn: () => getCurrentContent(id),
+    enabled: isRichText,
   });
   const { data: attachments } = useQuery({
     queryKey: ['instanceAttachments', id],
-    queryFn: () => listAttachments(id!),
-    enabled: Boolean(id),
+    queryFn: () => listAttachments(id),
   });
 
   // Returned from onSuccess, so an action counts as pending until the page
@@ -174,18 +185,33 @@ export function InstanceDetailPage() {
     invalidateAll();
   }
 
+  async function saveText(content: unknown) {
+    await addInstanceContentVersion(id, content);
+    // Anything typed while this was being saved is still unsaved.
+    if (unsavedText.current === content) unsavedText.current = null;
+  }
+
+  // Before the document leaves the user's hands. If the text cannot be saved,
+  // the action does not happen.
+  async function saveUnsavedText() {
+    if (unsavedText.current !== null) await saveText(unsavedText.current);
+  }
+
   const claimMutation = useMutation({
-    mutationFn: () => claimInstance(id!),
+    mutationFn: () => claimInstance(id),
     onSuccess: invalidateAll,
     onError: (err) => onError(err, 'Failed to claim'),
   });
   const unclaimMutation = useMutation({
-    mutationFn: () => unclaimInstance(id!),
+    mutationFn: async () => {
+      await saveUnsavedText();
+      return unclaimInstance(id);
+    },
     onSuccess: invalidateAll,
     onError: (err) => onError(err, 'Failed to release/unclaim task'),
   });
   const cancelMutation = useMutation({
-    mutationFn: () => cancelInstance(id!, cancelReason.trim() || undefined),
+    mutationFn: () => cancelInstance(id, cancelReason.trim() || undefined),
     onSuccess: () => {
       setIsCancelModalOpen(false);
       setCancelReason('');
@@ -194,12 +220,15 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Failed to cancel workflow'),
   });
   const uploadMutation = useMutation({
-    mutationFn: (file: File) => uploadInstanceVersion(id!, file),
+    mutationFn: (file: File) => uploadInstanceVersion(id, file),
     onSuccess: invalidateAll,
     onError: (err) => onError(err, 'Upload failed'),
   });
   const forwardMutation = useMutation({
-    mutationFn: () => forwardInstance(id!, seenState(), comment || undefined),
+    mutationFn: async () => {
+      await saveUnsavedText();
+      return forwardInstance(id, seenState(), comment || undefined);
+    },
     onSuccess: () => {
       setComment('');
       return invalidateAll();
@@ -207,13 +236,15 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Failed to forward'),
   });
   const sendBackMutation = useMutation({
-    mutationFn: () =>
-      sendBackInstance(
-        id!,
+    mutationFn: async () => {
+      await saveUnsavedText();
+      return sendBackInstance(
+        id,
         seenState(),
         sendBackComment.trim() || undefined,
-        targetStageOrder !== null ? targetStageOrder : undefined
-      ),
+        targetStageOrder !== null ? targetStageOrder : undefined,
+      );
+    },
     onSuccess: () => {
       setIsSendBackModalOpen(false);
       setSendBackComment('');
@@ -223,7 +254,10 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Failed to send back'),
   });
   const rejectMutation = useMutation({
-    mutationFn: () => rejectInstance(id!, seenState(), comment || undefined),
+    mutationFn: async () => {
+      await saveUnsavedText();
+      return rejectInstance(id, seenState(), comment || undefined);
+    },
     onSuccess: () => {
       setComment('');
       return invalidateAll();
@@ -231,7 +265,7 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Failed to reject'),
   });
   const resubmitMutation = useMutation({
-    mutationFn: (values?: FormValues) => resubmitInstance(id!, values),
+    mutationFn: (values?: FormValues) => resubmitInstance(id, values),
     onSuccess: (created) => {
       setIsResubmitOpen(false);
       setTab('document');
@@ -244,7 +278,7 @@ export function InstanceDetailPage() {
     },
   });
   const downloadMutation = useMutation({
-    mutationFn: () => downloadCurrentFile(id!),
+    mutationFn: () => downloadCurrentFile(id),
     onSuccess: (blob) => {
       const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
@@ -256,12 +290,15 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Download failed'),
   });
   const saveContentMutation = useMutation({
-    mutationFn: (content: unknown) => addInstanceContentVersion(id!, content),
+    mutationFn: (content: unknown) => {
+      unsavedText.current = content;
+      return saveText(content);
+    },
     onSuccess: invalidateAll,
     onError: (err) => onError(err, 'Failed to save'),
   });
   const addCommentMutation = useMutation({
-    mutationFn: (body: string) => addComment(id!, body),
+    mutationFn: (body: string) => addComment(id, body),
     onSuccess: () => {
       setCommentBody('');
       queryClient.invalidateQueries({ queryKey: ['instanceComments', id] });
@@ -272,7 +309,7 @@ export function InstanceDetailPage() {
     },
   });
   const uploadAttachmentMutation = useMutation({
-    mutationFn: (file: File) => uploadAttachment(id!, file),
+    mutationFn: (file: File) => uploadAttachment(id, file),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['instanceAttachments', id] });
       queryClient.invalidateQueries({ queryKey: ['instanceHistory', id] });
@@ -280,7 +317,7 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Failed to upload attachment'),
   });
   const deleteAttachmentMutation = useMutation({
-    mutationFn: (attachmentId: string) => deleteAttachment(id!, attachmentId),
+    mutationFn: (attachmentId: string) => deleteAttachment(id, attachmentId),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ['instanceAttachments', id] });
       queryClient.invalidateQueries({ queryKey: ['instanceHistory', id] });
@@ -335,38 +372,30 @@ export function InstanceDetailPage() {
   const stageApprovals = detail.stageApprovals;
   const isConsensusStage = currentStage?.consensus_type === 'all' || currentStage?.consensus_type === 'any';
   const myApproval = stageApprovals?.eligibleApprovers?.find((ea) => ea.id === actingId);
-  const isEligibleApprover = Boolean(myApproval || decoded?.isAdmin);
   const hasAlreadyApproved = Boolean(myApproval?.hasApproved);
 
   const isDeciding =
     forwardMutation.isPending || sendBackMutation.isPending || rejectMutation.isPending || unclaimMutation.isPending;
   const cannotDecideYet = isDeciding || hasUnsentEdits;
 
-  const canClaim =
-    instance.status === 'in_progress' &&
-    (currentStage.assignee_type === 'role' || currentStage.assignee_type === 'group') &&
-    currentStage.consensus_type !== 'all' &&
-    !instance.claimed_by;
   const canUnclaim =
     instance.status === 'in_progress' &&
     (currentStage.assignee_type === 'role' || currentStage.assignee_type === 'group') &&
     currentStage.consensus_type !== 'all' &&
     !!instance.claimed_by &&
     (instance.claimed_by === actingId || decoded?.isAdmin);
+  // Approvers of one of the two need not have access to the other.
+  const canOpenResubmission = instance.created_by === userId || !!decoded?.isAdmin;
   const canCancel =
     instance.status === 'in_progress' &&
     (instance.created_by === userId || !!decoded?.isAdmin);
 
-  const isMine =
-    instance.status === 'in_progress' &&
-    (isConsensusStage
-      ? isEligibleApprover && !hasAlreadyApproved
-      : canActLocally(currentStage, instance, actingId));
+  const { canDecide, canEdit, canClaim } = detail;
 
   const allStages = detail.workflowStages || history?.workflowStages || [];
   const previousStages = allStages.filter((s) => s.stage_order < (instance.current_stage_order ?? 1));
 
-  const ticketLabel = `WF-${String(instance.ticket_number).padStart(6, '0')}`;
+  const ticketLabel = formatTicket(instance.ticket_number);
   const sla = getSlaBadgeInfo(instance.stage_due_at, instance.is_overdue, instance.status);
   const statusLabel =
     instance.status === 'in_progress'
@@ -376,10 +405,10 @@ export function InstanceDetailPage() {
       : instance.status === 'rejected'
       ? 'Rejected'
       : 'Cancelled';
-  const showForward = isMine && currentStage.allowed_actions.includes('forward');
+  const showForward = canDecide && currentStage.allowed_actions.includes('forward');
   const showSendBack =
-    isMine && currentStage.allowed_actions.includes('send_back') && instance.current_stage_order > 1;
-  const showReject = isMine && currentStage.allowed_actions.includes('reject');
+    canDecide && currentStage.allowed_actions.includes('send_back') && instance.current_stage_order > 1;
+  const showReject = canDecide && currentStage.allowed_actions.includes('reject');
   const hasDecisionButtons =
     canClaim || canUnclaim || canCancel || canResubmit || showForward || showSendBack || showReject;
   const timeFormat: Intl.DateTimeFormatOptions = { hour: '2-digit', minute: '2-digit', month: 'short', day: 'numeric' };
@@ -423,6 +452,11 @@ export function InstanceDetailPage() {
           {detail.actingFor.full_name || detail.actingFor.email} is on leave. You are covering, and the history will show that
           you acted for them.
         </p>
+      )}
+
+      {detail.resubmittedAs && <ResubmissionNote text="Sent again as" to={detail.resubmittedAs} canOpen={canOpenResubmission} />}
+      {detail.resubmittedFrom && (
+        <ResubmissionNote text="This replaces" to={detail.resubmittedFrom} canOpen={canOpenResubmission} />
       )}
 
       {error && !isResubmitOpen && (
@@ -474,7 +508,7 @@ export function InstanceDetailPage() {
                   Compare Revisions
                 </Button>
               )}
-              {isMine && isDocx && (
+              {canEdit && isDocx && (
                 <label className={`${buttonClass('secondary')} cursor-pointer`}>
                   Upload new version
                   <input
@@ -487,7 +521,7 @@ export function InstanceDetailPage() {
               )}
             </div>
 
-            {isMine && (
+            {canDecide && (
               <Panel>
                 <Field label="Comment (optional)">
                   <Input type="text" value={comment} onChange={(e) => setComment(e.target.value)} />
@@ -573,9 +607,10 @@ export function InstanceDetailPage() {
                   currentContent
                     ? {
                         content: currentContent.content,
-                        editable: isMine,
+                        editable: canEdit,
+                        unsavedText,
                         saving: saveContentMutation.isPending,
-                        onSave: isMine ? (content) => saveContentMutation.mutate(content) : undefined,
+                        onSave: canEdit ? (content) => saveContentMutation.mutate(content) : undefined,
                       }
                     : undefined
                 }
@@ -590,7 +625,7 @@ export function InstanceDetailPage() {
                   latestVersionNumber,
                 ]}
                 // The history says which version is the latest, so the editor waits for it.
-                fetchDocxConfig={isHistoryLoading ? undefined : () => getInstanceEditConfig(id!)}
+                fetchDocxConfig={isHistoryLoading ? undefined : () => getInstanceEditConfig(id)}
                 onError={setError}
                 onUnsentEditsChange={setHasUnsentEdits}
                 lockedMessage={isDeciding ? 'Saving the document before your decision…' : undefined}
@@ -994,7 +1029,7 @@ export function InstanceDetailPage() {
       </Sheet>
 
       <DocumentDiffViewer
-        instanceId={id!}
+        instanceId={id}
         isOpen={isDiffModalOpen}
         onClose={() => setIsDiffModalOpen(false)}
       />

@@ -1,6 +1,8 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
+const { isParallel } = require('../utils/workflowAuthorization');
 const { listActiveDelegates } = require('./actingIdentityService');
+const { getEligibleApprovers } = require('./stageApproverService');
 
 // Sweden writes dates as 2030-01-31 09:00, which nobody can misread.
 function formatMoment(moment, timeZone) {
@@ -72,38 +74,16 @@ const TEMPLATES = {
 };
 
 // `conn` lets a workflow action queue its notifications inside its own
-// transaction, so they are sent if and only if the action is saved.
-async function resolveStageAssignees(tenantId, stage, conn) {
-  if (stage.assignee_type === 'user') {
-    const user = await conn('users').where({ tenant_id: tenantId, id: stage.assignee_user_id, is_active: true }).first();
-    return user ? [{ email: user.email, userId: user.id }] : [];
-  }
-
-  if (stage.assignee_type === 'group') {
-    const query = conn('user_groups')
-      .join('users', 'users.id', 'user_groups.user_id')
-      .where({ 'user_groups.tenant_id': tenantId, 'user_groups.group_id': stage.assignee_group_id, 'users.is_active': true });
-    if (stage.assignee_group_level) {
-      query.andWhere('user_groups.level', stage.assignee_group_level);
-    }
-    const members = await query.select('users.email', 'users.id as userId');
-    return members.map((row) => ({ email: row.email, userId: row.userId }));
-  }
-
-  if (stage.assignee_type === 'role') {
-    const roleHolders = await conn('user_roles')
-      .join('users', 'users.id', 'user_roles.user_id')
-      .where({ 'user_roles.tenant_id': tenantId, 'user_roles.role_id': stage.assignee_role_id, 'users.is_active': true })
-      .select('users.email', 'users.id as userId');
-    return roleHolders.map((row) => ({ email: row.email, userId: row.userId }));
-  }
-
-  return [];
+// transaction, so they are sent if and only if the action is saved. With an
+// instance that is at that stage, changed approvers count.
+async function resolveStageAssignees(tenantId, stage, conn, instance) {
+  const approvers = await getEligibleApprovers(tenantId, stage, conn, instance);
+  return approvers.map(({ id, email }) => ({ userId: id, email }));
 }
 
 // The people a stage is assigned to, plus whoever covers for those on leave.
-async function resolveStageRecipientEmails(tenantId, stage, conn = db) {
-  const assignees = await resolveStageAssignees(tenantId, stage, conn);
+async function resolveStageRecipientEmails(tenantId, stage, conn = db, instance = null) {
+  const assignees = await resolveStageAssignees(tenantId, stage, conn, instance);
   return withDelegates(tenantId, assignees, conn);
 }
 
@@ -119,11 +99,10 @@ async function withDelegates(tenantId, assignees, conn) {
 // or everyone who could take it, or, where several people decide, those who
 // have not yet had their say.
 async function resolveWaitingRecipients(instance, stage, conn) {
-  const isParallel = stage.consensus_type === 'all' || stage.consensus_type === 'any';
-  const isHeld = instance.claimed_by && !isParallel;
+  const isHeld = instance.claimed_by && !isParallel(stage);
   const target = isHeld ? { assignee_type: 'user', assignee_user_id: instance.claimed_by } : stage;
 
-  const approvals = isParallel
+  const approvals = isParallel(stage)
     ? await conn('instance_stage_approvals').where({
         tenant_id: instance.tenant_id,
         workflow_instance_id: instance.id,
@@ -133,7 +112,7 @@ async function resolveWaitingRecipients(instance, stage, conn) {
     : [];
   const isDone = new Set(approvals.flatMap((approval) => [approval.user_id, approval.acted_by_id]));
 
-  const assignees = (await resolveStageAssignees(instance.tenant_id, target, conn)).filter(({ userId }) => !isDone.has(userId));
+  const assignees = (await resolveStageAssignees(instance.tenant_id, target, conn, isHeld ? null : instance)).filter(({ userId }) => !isDone.has(userId));
   return (await withDelegates(instance.tenant_id, assignees, conn)).filter(
     ({ userId, awayName }) => !isDone.has(userId) && canCover(instance, userId, awayName),
   );

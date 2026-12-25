@@ -8,6 +8,7 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 19 | Seven known problems fixed | ✅ Done | 2026-12-25 |
 | 18 | Request forms with custom fields | ✅ Done | 2026-12-25 |
 | 17 | People in one office no longer block each other | ✅ Done | 2026-12-25 |
 | 16 | Mobile-friendly redesign | ✅ Done | 2026-12-25 |
@@ -27,7 +28,25 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Items 1 to 17 are merged into `main`. Item 18 is on the branch `feat/request-forms`. Nothing is deployed yet.
+Items 1 to 18 are merged into `main`. Newer items are on a branch and not merged yet. Nothing is deployed yet.
+
+---
+
+## Build 9: Known problems fixed (2026-12-25)
+
+### 19. Seven known problems fixed ✅
+| Before | Now |
+|---|---|
+| A rejected document could be resubmitted many times | Once only. The old and the new document link to each other |
+| Reassign did nothing where several people decide | The administrator chooses who is replaced, or adds one more approver. It counts only for that stage |
+| Administrators saw an Approve button that was refused | The server says what each person can do, so only buttons that work are shown |
+| My Tasks read every running document in the company | It reads only documents that concern you |
+| When the last person who had not approved left the group or role, the document got stuck | It moves on |
+| Forward lost text typed in the built-in editor | Forward, Send Back, Reject and Release save it first. If saving fails, nothing is sent and the text stays |
+| A Word editor open for more than 4 hours could not save | It can save for 7 days, as long as the person may still change the document |
+
+- **Also fixed:** only an active administrator can save changes to a template from the Word editor.
+- **Where:** `stageApproverService.js`, `workflowInstanceService.js`, `dashboardService.js`, `InstanceDetailPage.tsx`, `AdminInstancesPage.tsx`, migration `032`.
 
 ---
 

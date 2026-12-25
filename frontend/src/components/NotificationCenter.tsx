@@ -8,6 +8,7 @@ import {
   markAllNotificationsAsRead,
   InAppNotification,
 } from '../api/notifications';
+import { formatTicket } from '../utils/ticket';
 
 function formatTimeAgo(isoString: string): string {
   const diffMs = Date.now() - new Date(isoString).getTime();
@@ -206,7 +207,7 @@ export function NotificationCenter() {
                     {notif.ticket_number && (
                       <div className="mt-1 flex items-center gap-1.5">
                         <span className="inline-flex items-center rounded bg-canvas px-1.5 py-0.5 text-[10px] font-medium text-body">
-                          WF-{String(notif.ticket_number).padStart(6, '0')}
+                          {formatTicket(notif.ticket_number)}
                         </span>
                         {notif.document_type_name && (
                           <span className="truncate text-[10px] text-muted">

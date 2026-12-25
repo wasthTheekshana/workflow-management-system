@@ -83,11 +83,12 @@ function timesFor(calendar, slaHours, enteredAt) {
 // The workflow_instances columns for a document that enters `stage` now.
 async function enterStage(tenantId, stage, conn) {
   const now = new Date();
+  const entered = { stage_entered_at: now, stage_handovers: '[]' };
   if (!stage?.sla_hours) {
-    return { stage_entered_at: now, stage_due_at: null, stage_remind_at: null };
+    return { ...entered, stage_due_at: null, stage_remind_at: null };
   }
   const { dueAt, remindAt } = timesFor(await getCalendar(tenantId, conn), stage.sla_hours, now);
-  return { stage_entered_at: now, stage_due_at: dueAt, stage_remind_at: remindAt };
+  return { ...entered, stage_due_at: dueAt, stage_remind_at: remindAt };
 }
 
 // Works out the deadlines of one batch of running documents again. Returns

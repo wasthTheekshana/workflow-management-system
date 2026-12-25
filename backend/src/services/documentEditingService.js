@@ -32,7 +32,9 @@ function signOnlyOfficeConfig(unsignedConfig) {
 // session (never for view-mode) also means a viewer can never obtain a
 // token that would let them force a save at all.
 const CALLBACK_TOKEN_PURPOSE = 'onlyoffice-callback';
-const CALLBACK_TOKEN_EXPIRES_IN = '4h';
+// Long enough for a tab left open over a weekend. Every save is checked again:
+// it counts only while this person may still change the document.
+const CALLBACK_TOKEN_EXPIRES_IN = '7d';
 
 function buildCallbackUrl(resourceType, resourceId, tenantId, actorUserId, extraClaims = {}) {
   const config = validateEnv();

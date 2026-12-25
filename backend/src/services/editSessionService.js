@@ -7,7 +7,7 @@ const { FORCE_SAVE, requestForceSave } = require('./documentServerClient');
 const POLL_INTERVAL_MS = 200;
 // As long as a save-callback token lives: an older session can no longer
 // save anything, so waiting for it would only block the document.
-const SESSION_LIFETIME = '4 hours';
+const SESSION_LIFETIME = '7 days';
 
 // Names one stay at one stage. A document that is sent back and returns to
 // the same stage gets a new value, so earlier editing sessions stay closed.

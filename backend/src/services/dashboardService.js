@@ -1,5 +1,5 @@
 const db = require('../config/db');
-const { canAct } = require('../utils/workflowAuthorization');
+const { canAct, isParallel, keepsPlace } = require('../utils/workflowAuthorization');
 const { listCoveredUsers } = require('./actingIdentityService');
 const { getInstanceDetail } = require('./workflowInstanceService');
 
@@ -15,48 +15,78 @@ async function loadMemberships(tenantId, userId) {
 // Whether the stage waits for this person: by name, by claim, or as a member
 // of the role or group it is open to.
 function isAssigned(stage, instance, person) {
-  if (canAct(stage, instance, person.id)) return true;
-  const isParallel = stage.consensus_type === 'all' || stage.consensus_type === 'any';
-  if (instance.claimed_by && !isParallel) return false;
+  if (!isParallel(stage)) {
+    if (canAct(stage, instance, person.id)) return true;
+    if (instance.claimed_by) return false;
+  }
+  return keepsPlace(instance.stage_handovers, person.id, isStageMember(stage, person));
+}
+
+function isStageMember(stage, person) {
+  if (stage.assignee_type === 'user') return stage.assignee_user_id === person.id;
   if (stage.assignee_type === 'role') return person.roleIds.has(stage.assignee_role_id);
-  if (stage.assignee_type !== 'group') return false;
   const level = person.groupLevels.get(stage.assignee_group_id);
   return level !== undefined && (!stage.assignee_group_level || level === stage.assignee_group_level);
 }
 
-async function listMyTasks(tenantId, userId) {
-  const inProgress = await db('workflow_instances')
+// Running documents that can concern `userId`: their own, those they approved
+// at the current stage, and those waiting for any of `people`.
+function findRunningDocuments(tenantId, userId, people) {
+  const ids = people.map((person) => person.id);
+  return db('workflow_instances')
     .join('document_types', 'document_types.id', 'workflow_instances.document_type_id')
+    .join('workflow_stages', function joinCurrentStage() {
+      this.on('workflow_stages.workflow_template_id', '=', 'workflow_instances.workflow_template_id')
+        .andOn('workflow_stages.stage_order', '=', 'workflow_instances.current_stage_order');
+    })
     .where({ 'workflow_instances.tenant_id': tenantId, 'workflow_instances.status': 'in_progress' })
+    .where((concerns) => {
+      concerns
+        .where('workflow_instances.created_by', userId)
+        .orWhereIn('workflow_instances.claimed_by', ids)
+        .orWhereIn('workflow_stages.assignee_user_id', ids)
+        .orWhereIn('workflow_stages.assignee_role_id', people.flatMap((person) => [...person.roleIds]))
+        .orWhereIn('workflow_stages.assignee_group_id', people.flatMap((person) => [...person.groupLevels.keys()]))
+        .orWhereExists((approved) =>
+          approved
+            .from('instance_stage_approvals')
+            .whereRaw('instance_stage_approvals.workflow_instance_id = workflow_instances.id')
+            .whereRaw('instance_stage_approvals.stage_order = workflow_instances.current_stage_order')
+            .where((by) => by.where('user_id', userId).orWhere('acted_by_id', userId))
+            .select(db.raw('1')),
+        );
+      for (const id of ids) {
+        concerns.orWhereRaw('workflow_instances.stage_handovers @> ?::jsonb', [JSON.stringify([{ to: id }])]);
+      }
+    })
+    .orderByRaw('workflow_instances.stage_due_at ASC NULLS LAST, workflow_instances.created_at')
     .select(
       'workflow_instances.*',
       'document_types.name as document_type_name',
+      db.raw('to_jsonb(workflow_stages) as "currentStage"'),
     );
+}
 
+async function listMyTasks(tenantId, userId) {
   const me = { id: userId, ...(await loadMemberships(tenantId, userId)) };
   const covered = [];
   for (const user of await listCoveredUsers(tenantId, userId)) {
     covered.push({ ...user, ...(await loadMemberships(tenantId, user.id)) });
   }
 
+  const running = await findRunningDocuments(tenantId, userId, [me, ...covered]);
+  const allApprovals = await db('instance_stage_approvals')
+    .where({ tenant_id: tenantId, decision: 'approved' })
+    .whereIn('workflow_instance_id', running.map((instance) => instance.id));
+
   const assignedToMe = [];
   const waitingOnOthers = [];
 
-  for (const instance of inProgress) {
-    const stage = await db('workflow_stages')
-      .where({
-        tenant_id: tenantId,
-        workflow_template_id: instance.workflow_template_id,
-        stage_order: instance.current_stage_order,
-      })
-      .first();
-
-    const approvals = await db('instance_stage_approvals').where({
-      tenant_id: tenantId,
-      workflow_instance_id: instance.id,
-      stage_order: instance.current_stage_order,
-      decision: 'approved',
-    });
+  for (const instance of running) {
+    const stage = instance.currentStage;
+    const approvals = allApprovals.filter(
+      (approval) => approval.workflow_instance_id === instance.id && approval.stage_order === instance.current_stage_order,
+    );
     const hasApproved = approvals.some((approval) => (approval.acted_by_id || approval.user_id) === userId || approval.user_id === userId);
     const isDone = hasApproved && stage.consensus_type === 'all';
     // Someone's cover never decides a document they submitted themselves.
@@ -78,7 +108,6 @@ async function listMyTasks(tenantId, userId) {
     );
     const enriched = {
       ...instance,
-      currentStage: stage,
       is_overdue: isOverdue,
       has_approved: hasApproved,
       covering_for: coveringFor ? { id: coveringFor.id, email: coveringFor.email, full_name: coveringFor.full_name } : null,
@@ -94,7 +123,6 @@ async function listMyTasks(tenantId, userId) {
   const completed = await db('workflow_instances')
     .join('document_types', 'document_types.id', 'workflow_instances.document_type_id')
     .where({ 'workflow_instances.tenant_id': tenantId, 'workflow_instances.created_by': userId })
-    .whereIn('workflow_instances.status', ['completed', 'rejected'])
     .whereIn('workflow_instances.status', ['completed', 'rejected', 'cancelled'])
     .select('workflow_instances.*', 'document_types.name as document_type_name')
     .orderBy('workflow_instances.updated_at', 'desc');

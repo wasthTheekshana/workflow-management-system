@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { MutableRefObject, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ContentFormat } from '../api/templateFiles';
 import { OnlyOfficeConfig } from '../api/documentEditing';
@@ -10,6 +10,7 @@ interface RichTextPanelProps {
   editable: boolean;
   saving?: boolean;
   onSave?: (content: unknown) => void;
+  unsavedText?: MutableRefObject<unknown>;
 }
 
 interface DocumentPanelProps {
@@ -82,7 +83,9 @@ export function DocumentPanel({
           initialContent={richText.content}
           editable={richText.editable}
           saving={richText.saving}
+          locked={Boolean(lockedMessage)}
           onSave={richText.onSave}
+          unsavedText={richText.unsavedText}
         />
       </div>
     );

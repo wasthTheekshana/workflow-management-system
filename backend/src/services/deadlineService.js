@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const { getInstanceDetail } = require('./workflowInstanceService');
 const { listActiveDelegates } = require('./actingIdentityService');
+const { formatTicket } = require('../utils/ticket');
 const { getWorkingHours } = require('./workingHoursService');
 const { notifyWaiting, notifyUser, formatMoment } = require('./notificationService');
 
@@ -47,7 +48,7 @@ function sendNotice({ id, tenant_id: tenantId }) {
     const context = {
       documentTypeName: documentType.name,
       stageName: stage.name,
-      ticket: `WF-${String(instance.ticket_number).padStart(6, '0')}`,
+      ticket: formatTicket(instance),
       // Hours left would include nights and days off, so companies with
       // working hours are given the date.
       due: hasWorkingHours ? `on ${formatMoment(due.stage_due_at, timeZone)} (${timeZone})` : `in about ${inHours(timeLeft)}`,

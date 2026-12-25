@@ -8,7 +8,8 @@ const {
   startInstance,
   startInstanceFromOwnDocument,
   getInstanceDetail,
-  findCoveredUser,
+  describeAccess,
+  findResubmissions,
   claimInstance,
   unclaimInstance,
   addInstanceVersion,
@@ -125,7 +126,8 @@ router.get('/:id', async (req, res, next) => {
       contentFormat: documentType.content_format,
       workflowStages,
       stageApprovals,
-      actingFor: await findCoveredUser(req.user.tenantId, instance, stage, req.user.userId),
+      ...(await describeAccess({ instance, stage }, req.user.userId)),
+      ...(await findResubmissions(instance)),
       canAddFiles: await isParticipant(req.user.tenantId, instance, stage, req.user.userId, req.user.isAdmin),
     });
   } catch (err) {

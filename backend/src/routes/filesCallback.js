@@ -88,7 +88,10 @@ router.post('/template-files/:id', async (req, res, next) => {
     const { status, url } = relayPayload;
 
     if (SAVE_STATUSES.has(status)) {
-      await requireActor(tenantId, actorUserId);
+      const actor = await requireActor(tenantId, actorUserId);
+      if (!actor.is_admin || !actor.is_active) {
+        throw new AppError(403, 'Only an active administrator can change a template');
+      }
       const buffer = await downloadSavedBuffer(url);
       assertAllowedUpload({ originalname: 'edited.docx', size: buffer.length, buffer }, ['docx'], MAX_EDITOR_SAVE_BYTES);
       await saveTemplateFileVersionBuffer(tenantId, req.params.id, actorUserId, buffer, 'docx');

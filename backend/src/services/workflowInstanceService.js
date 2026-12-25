@@ -1,11 +1,14 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
+const { formatTicket } = require('../utils/ticket');
 const { assertAllowedUpload } = require('../utils/fileValidation');
 const { parseFormValues, answersStillAsked, assertHasDocument } = require('../utils/requestForm');
 const { saveUploadedFile } = require('./fileStorageService');
 const { notifyStage, notifyUser, notifyAssignee } = require('./notificationService');
 const { listIdentities, findActingIdentity, findEditorIdentity } = require('./actingIdentityService');
+const { getEligibleApprovers, isUserEligibleApprover } = require('./stageApproverService');
+const { isParallel } = require('../utils/workflowAuthorization');
 const { listVisibleUsers, listVisibleGroups } = require('./visibilityService');
 const { enterStage } = require('./workingHoursService');
 const { saveOpenEdits, forgetSessions } = require('./editSessionService');
@@ -164,66 +167,6 @@ async function assertHasSeenLatestVersion(trx, instance, userId, expectedVersion
   }
 }
 
-async function getEligibleApprovers(tenantId, stage, conn = db) {
-  if (!stage) return [];
-  if (stage.assignee_type === 'user') {
-    if (!stage.assignee_user_id) return [];
-    const user = await conn('users').where({ tenant_id: tenantId, id: stage.assignee_user_id, is_active: true }).first();
-    return user ? [{ id: user.id, email: user.email, name: user.email, type: 'user' }] : [];
-  }
-  if (stage.assignee_type === 'role') {
-    if (!stage.assignee_role_id) return [];
-    const roleUsers = await conn('user_roles')
-      .join('users', function () {
-        this.on('users.id', '=', 'user_roles.user_id')
-          .andOn('users.tenant_id', '=', 'user_roles.tenant_id');
-      })
-      .where({ 'user_roles.tenant_id': tenantId, 'user_roles.role_id': stage.assignee_role_id, 'users.is_active': true })
-      .select('users.id', 'users.email')
-      .orderBy('users.email', 'asc');
-    return roleUsers.map((u) => ({ id: u.id, email: u.email, name: u.email, type: 'role' }));
-  }
-  if (stage.assignee_type === 'group') {
-    if (!stage.assignee_group_id) return [];
-    const query = conn('user_groups')
-      .join('users', function () {
-        this.on('users.id', '=', 'user_groups.user_id')
-          .andOn('users.tenant_id', '=', 'user_groups.tenant_id');
-      })
-      .where({ 'user_groups.tenant_id': tenantId, 'user_groups.group_id': stage.assignee_group_id, 'users.is_active': true })
-      .select('users.id', 'users.email', 'user_groups.level')
-      .orderBy('users.email', 'asc');
-    if (stage.assignee_group_level) {
-      query.andWhere('user_groups.level', stage.assignee_group_level);
-    }
-    const groupUsers = await query;
-    return groupUsers.map((u) => ({ id: u.id, email: u.email, name: u.email, level: u.level, type: 'group' }));
-  }
-  return [];
-}
-
-async function isUserEligibleApprover(tenantId, stage, userId, conn = db) {
-  if (!stage) return false;
-  if (stage.assignee_type === 'user') {
-    return stage.assignee_user_id === userId;
-  }
-  if (stage.assignee_type === 'role') {
-    const hasRole = await conn('user_roles')
-      .where({ tenant_id: tenantId, user_id: userId, role_id: stage.assignee_role_id })
-      .first();
-    return Boolean(hasRole);
-  }
-  if (stage.assignee_type === 'group') {
-    const q = { tenant_id: tenantId, user_id: userId, group_id: stage.assignee_group_id };
-    if (stage.assignee_group_level) {
-      q.level = stage.assignee_group_level;
-    }
-    const isMember = await conn('user_groups').where(q).first();
-    return Boolean(isMember);
-  }
-  return false;
-}
-
 async function getStageApprovals(tenantId, instanceId, stageOrder) {
   const { instance } = await getInstanceDetail(tenantId, instanceId);
   const targetStageOrder = stageOrder !== undefined && stageOrder !== null ? Number(stageOrder) : instance.current_stage_order;
@@ -254,7 +197,8 @@ async function getStageApprovals(tenantId, instanceId, stageOrder) {
     )
     .orderBy('instance_stage_approvals.created_at', 'asc');
 
-  const eligibleApprovers = stage ? await getEligibleApprovers(tenantId, stage) : [];
+  const isCurrentStage = targetStageOrder === instance.current_stage_order;
+  const eligibleApprovers = await getEligibleApprovers(tenantId, stage, db, isCurrentStage ? instance : null);
   const consensusType = stage ? stage.consensus_type || 'single' : 'single';
 
   const approvalMap = new Map(approvals.map((a) => [a.user_id, a]));
@@ -468,7 +412,7 @@ async function claimInstance(tenantId, userId, instanceId) {
       throw new AppError(400, 'This instance has already been claimed');
     }
     // Work claimed as someone's cover is theirs, so it stays with them after.
-    const isEligible = (id) => isUserEligibleApprover(tenantId, stage, id, trx);
+    const isEligible = (id) => isUserEligibleApprover(instance, stage, id, trx);
     const claimFor = (await findActingIdentity(instance, userId, isEligible, trx)) || userId;
     // Held until the claim is saved, so that removing or deactivating this
     // person at the same moment either comes first or finds the claim.
@@ -703,7 +647,7 @@ async function countConsensus(trx, instance, stage) {
   if (stage.consensus_type === 'any') {
     return { approvedCount: approvals.length, totalRequired: 1, reached: approvals.length >= 1 };
   }
-  const eligibleApprovers = await getEligibleApprovers(instance.tenant_id, stage, trx);
+  const eligibleApprovers = await getEligibleApprovers(instance.tenant_id, stage, trx, instance);
   const approvedUserIds = new Set(approvals.map((a) => a.user_id));
   const approvedCount = eligibleApprovers.filter((u) => approvedUserIds.has(u.id)).length;
   const totalRequired = Math.max(1, eligibleApprovers.length);
@@ -765,7 +709,7 @@ async function advanceInstance(trx, { instance, documentType }, actorId, comment
 // people decide, each person gets one say, for themselves or as cover: whoever
 // has already approved is given the identity they used, not a further one.
 async function findDecider(stage, instance, userId, conn = db) {
-  if (stage.consensus_type !== 'all' && stage.consensus_type !== 'any') {
+  if (!isParallel(stage)) {
     return findEditorIdentity(stage, instance, userId, conn);
   }
 
@@ -777,7 +721,7 @@ async function findDecider(stage, instance, userId, conn = db) {
   });
   const eligible = [];
   for (const id of await listIdentities(instance, userId, conn)) {
-    if (await isUserEligibleApprover(instance.tenant_id, stage, id, conn)) eligible.push(id);
+    if (await isUserEligibleApprover(instance, stage, id, conn)) eligible.push(id);
   }
   // Having approved gives no lasting right to decide: the leave may be over,
   // or the person no longer in the group.
@@ -786,13 +730,35 @@ async function findDecider(stage, instance, userId, conn = db) {
   return eligible.find((id) => !approvals.some((approval) => approval.user_id === id)) || eligible[0] || null;
 }
 
-// The colleague on leave in whose name `userId` can act or claim, for display.
-async function findCoveredUser(tenantId, instance, stage, userId) {
-  if (instance.status !== 'in_progress') return null;
-  const isEligible = (id) => isUserEligibleApprover(tenantId, stage, id);
-  const identity = (await findDecider(stage, instance, userId)) || (await findActingIdentity(instance, userId, isEligible));
-  if (!identity || identity === userId) return null;
-  return db('users').where({ tenant_id: tenantId, id: identity }).first('id', 'email', 'full_name');
+// What `userId` can do with the document now, and the colleague on leave in
+// whose name they would, or null.
+async function describeAccess({ instance, stage }, userId) {
+  if (instance.status !== 'in_progress') return { canDecide: false, canEdit: false, canClaim: false, actingFor: null };
+
+  const decider = await findDecider(stage, instance, userId);
+  const hasApproved =
+    isParallel(stage) &&
+    Boolean(
+      await db('instance_stage_approvals')
+        .where({ tenant_id: instance.tenant_id, workflow_instance_id: instance.id, stage_order: instance.current_stage_order })
+        .where({ user_id: decider || userId, decision: 'approved' })
+        .first('id'),
+    );
+  const isTeamStage = stage.assignee_type === 'role' || stage.assignee_type === 'group';
+  const claimant =
+    isTeamStage && !instance.claimed_by
+      ? await findActingIdentity(instance, userId, (id) => isUserEligibleApprover(instance, stage, id))
+      : null;
+  const identity = decider || claimant;
+  return {
+    canDecide: Boolean(decider) && !hasApproved,
+    canEdit: Boolean(await findEditorIdentity(stage, instance, userId)),
+    canClaim: Boolean(claimant) && stage.consensus_type !== 'all',
+    actingFor:
+      identity && identity !== userId
+        ? await db('users').where({ tenant_id: instance.tenant_id, id: identity }).first('id', 'email', 'full_name')
+        : null,
+  };
 }
 
 // Runs before the instance is locked, because the save itself needs the lock.
@@ -1008,6 +974,15 @@ async function rejectInstance(tenantId, userId, instanceId, comment, expectedSta
   });
 }
 
+// The document this one replaces, and the one that replaced it.
+async function findResubmissions(instance, conn = db) {
+  const find = (where) => conn('workflow_instances').where({ tenant_id: instance.tenant_id, ...where }).first('id', 'ticket_number');
+  return {
+    resubmittedAs: (await find({ resubmitted_from_id: instance.id })) || null,
+    resubmittedFrom: instance.resubmitted_from_id ? await find({ id: instance.resubmitted_from_id }) : null,
+  };
+}
+
 // Without new answers, the ones given before are sent again.
 async function resubmitInstance(tenantId, userId, instanceId, formValues) {
   const { newInstance, documentType, firstStage } = await withLockedInstance(tenantId, instanceId, async (trx, current) => {
@@ -1017,6 +992,10 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
     }
     if (instance.created_by !== userId) {
       throw new AppError(403, 'Only the original submitter can resubmit this instance');
+    }
+    const { resubmittedAs } = await findResubmissions(instance, trx);
+    if (resubmittedAs) {
+      throw new AppError(409, `This has already been resubmitted as ${formatTicket(resubmittedAs)}. Open that one instead.`);
     }
 
     // A frozen copy leads back to the live workflow: resubmitting starts over,
@@ -1045,6 +1024,7 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
         current_stage_order: 1,
         status: 'in_progress',
         created_by: userId,
+        resubmitted_from_id: instance.id,
         ...(await enterStage(tenantId, stage1, trx)),
       })
       .returning('*');
@@ -1076,9 +1056,36 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
   return newInstance;
 }
 
-async function reassignInstance(tenantId, adminId, instanceId, targetUserId, comment) {
+// Where several people decide, the target takes the place of `fromUserId`, or
+// joins the approvers when nobody is replaced. Returns the changed columns.
+async function handOverApproval(trx, instance, stage, fromUserId, targetUserId) {
+  const approvers = await getEligibleApprovers(instance.tenant_id, stage, trx, instance);
+  const isApprover = (id) => approvers.some((approver) => approver.id === id);
+  if (fromUserId) {
+    const hasApproved = await trx('instance_stage_approvals')
+      .where({ tenant_id: instance.tenant_id, workflow_instance_id: instance.id, stage_order: instance.current_stage_order })
+      .where({ user_id: fromUserId, decision: 'approved' })
+      .first('id');
+    if (!isApprover(fromUserId) || hasApproved) {
+      throw new AppError(400, 'Only someone who still has to approve this stage can be replaced');
+    }
+    if (fromUserId === targetUserId) {
+      throw new AppError(400, 'Choose a different person to take over');
+    }
+  } else if (isApprover(targetUserId)) {
+    throw new AppError(400, 'This person is already an approver of this stage');
+  }
+  return {
+    stage_handovers: JSON.stringify([...instance.stage_handovers, { from: fromUserId || null, to: targetUserId }]),
+    // An earlier claim gives no say here, only the right to edit.
+    claimed_by: instance.claimed_by === fromUserId ? null : instance.claimed_by,
+  };
+}
+
+async function reassignInstance(tenantId, adminId, instanceId, targetUserId, comment, fromUserId) {
   await saveOpenEditsIfPossible((await getInstanceDetail(tenantId, instanceId)).instance, adminId);
-  return withLockedInstance(tenantId, instanceId, async (trx, { instance, documentType, stage }) => {
+  return withLockedInstance(tenantId, instanceId, async (trx, detail) => {
+    const { instance, documentType, stage } = detail;
 
     if (instance.status !== 'in_progress') {
       throw new AppError(400, 'Only in-progress instances can be reassigned');
@@ -1092,12 +1099,16 @@ async function reassignInstance(tenantId, adminId, instanceId, targetUserId, com
     if (!targetUser.is_active) {
       throw new AppError(400, 'This user has been deactivated');
     }
+    if (fromUserId) assertUuid(fromUserId, 'fromUserId');
 
+    const change = isParallel(stage)
+      ? await handOverApproval(trx, instance, stage, fromUserId, targetUserId)
+      : { claimed_by: targetUserId };
     const [updated] = await trx('workflow_instances')
       .where({ tenant_id: tenantId, id: instanceId })
-      .update({ claimed_by: targetUserId })
+      .update(change)
       .returning('*');
-    if (targetUserId !== instance.claimed_by) await forgetSessions(instance, trx);
+    if (updated.claimed_by !== instance.claimed_by) await forgetSessions(instance, trx);
 
     await trx('stage_actions').insert({
       tenant_id: tenantId,
@@ -1108,6 +1119,11 @@ async function reassignInstance(tenantId, adminId, instanceId, targetUserId, com
       actor_id: adminId,
       comment: comment || null,
     });
+
+    // Only people who have approved may be left once someone is replaced.
+    if (stage.consensus_type === 'all' && (await countConsensus(trx, updated, stage)).reached) {
+      return advanceInstance(trx, { ...detail, instance: updated }, adminId, 'All remaining approvers had approved after a reassignment');
+    }
 
     await notifyAssignee(tenantId, instance, 'reassigned', targetUserId, {
       documentTypeName: documentType.name,
@@ -1190,7 +1206,8 @@ async function releaseWorkOfDeactivatedUser(tenantId, userId, adminId) {
         .where('workflow_instances.claimed_by', userId)
         .orWhere('workflow_stages.assignee_user_id', userId)
         .orWhereIn('workflow_stages.assignee_role_id', db('user_roles').where({ user_id: userId }).select('role_id'))
-        .orWhereIn('workflow_stages.assignee_group_id', db('user_groups').where({ user_id: userId }).select('group_id'));
+        .orWhereIn('workflow_stages.assignee_group_id', db('user_groups').where({ user_id: userId }).select('group_id'))
+        .orWhereRaw('workflow_instances.stage_handovers @> ?::jsonb', [JSON.stringify([{ to: userId }])]);
     })
     .select('workflow_instances.id');
 
@@ -1210,11 +1227,40 @@ async function releaseWorkOfDeactivatedUser(tenantId, userId, adminId) {
         return false;
       }
 
-      return !instance.claimed_by && (await getEligibleApprovers(tenantId, stage, trx)).length === 0;
+      return !instance.claimed_by && (await getEligibleApprovers(tenantId, stage, trx, instance)).length === 0;
     });
     if (blocked) blockedInstanceCount += 1;
   }
   return blockedInstanceCount;
+}
+
+// Moves documents on when nobody who still had to approve is left in the role
+// or group. `team` names it as a workflow_stages column.
+async function advanceStagesOf(tenantId, team, adminId) {
+  const waiting = await db('workflow_instances')
+    .join('workflow_stages', function joinCurrentStage() {
+      this.on('workflow_stages.tenant_id', '=', 'workflow_instances.tenant_id')
+        .andOn('workflow_stages.workflow_template_id', '=', 'workflow_instances.workflow_template_id')
+        .andOn('workflow_stages.stage_order', '=', 'workflow_instances.current_stage_order');
+    })
+    .where({ 'workflow_instances.tenant_id': tenantId, 'workflow_instances.status': 'in_progress' })
+    .where({ 'workflow_stages.consensus_type': 'all', ...team })
+    .select('workflow_instances.id');
+
+  for (const { id } of waiting) {
+    await withLockedInstance(tenantId, id, async (trx, detail) => {
+      const { instance, stage } = detail;
+      if (instance.status !== 'in_progress' || stage.consensus_type !== 'all') return;
+      if ((await countConsensus(trx, instance, stage)).reached) {
+        await advanceInstance(trx, detail, adminId, 'All remaining approvers had approved when someone left the team');
+      }
+    });
+  }
+}
+
+async function settleAfterMembershipChange(tenantId, userId, team, adminId) {
+  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
+  await advanceStagesOf(tenantId, team, adminId);
 }
 
 // Returns documents that someone claimed as a member of a role or group they
@@ -1227,7 +1273,7 @@ async function releaseClaimsAfterMembershipChange(tenantId, userId, adminId) {
   for (const { id } of claimed) {
     await withLockedInstance(tenantId, id, async (trx, { instance, stage }) => {
       if (instance.claimed_by !== userId || instance.status !== 'in_progress') return;
-      if (await isUserEligibleApprover(tenantId, stage, userId, trx)) return;
+      if (await isUserEligibleApprover(instance, stage, userId, trx)) return;
       const lastHandover = await trx('stage_actions')
         .where({ tenant_id: tenantId, workflow_instance_id: id })
         .whereIn('action_type', ['claim', 'reassign'])
@@ -1241,8 +1287,9 @@ async function releaseClaimsAfterMembershipChange(tenantId, userId, adminId) {
 }
 
 module.exports = {
-  findCoveredUser,
-  releaseClaimsAfterMembershipChange,
+  describeAccess,
+  findResubmissions,
+  settleAfterMembershipChange,
   getInstanceDetail,
   withLockedInstance,
   insertNextVersion,
@@ -1262,7 +1309,5 @@ module.exports = {
   reassignInstance,
   cancelInstance,
   getStageApprovals,
-  getEligibleApprovers,
-  isUserEligibleApprover,
   releaseWorkOfDeactivatedUser,
 };

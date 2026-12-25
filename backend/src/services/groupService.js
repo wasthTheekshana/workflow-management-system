@@ -1,7 +1,7 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
-const { releaseClaimsAfterMembershipChange } = require('./workflowInstanceService');
+const { settleAfterMembershipChange } = require('./workflowInstanceService');
 
 async function listGroups(tenantId) {
   const groups = await db('groups').where({ tenant_id: tenantId }).select('id', 'name').orderBy('name');
@@ -140,7 +140,7 @@ async function addMember(tenantId, groupId, userId, level = 1, adminId) {
     .onConflict(['user_id', 'group_id'])
     .merge(['level']);
   // Adding an existing member again changes their level.
-  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
+  await settleAfterMembershipChange(tenantId, userId, { assignee_group_id: groupId }, adminId);
 }
 
 async function updateMemberLevel(tenantId, groupId, userId, level, adminId) {
@@ -156,14 +156,14 @@ async function updateMemberLevel(tenantId, groupId, userId, level, adminId) {
   if (!updated) {
     throw new AppError(404, 'User is not a member of this group');
   }
-  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
+  await settleAfterMembershipChange(tenantId, userId, { assignee_group_id: groupId }, adminId);
 }
 
 async function removeMember(tenantId, groupId, userId, adminId) {
   await requireGroup(tenantId, groupId);
   assertUuid(userId, 'userId');
   await db('user_groups').where({ tenant_id: tenantId, group_id: groupId, user_id: userId }).del();
-  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
+  await settleAfterMembershipChange(tenantId, userId, { assignee_group_id: groupId }, adminId);
 }
 
 module.exports = {

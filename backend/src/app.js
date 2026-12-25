@@ -1,7 +1,6 @@
 const express = require('express');
 const helmet = require('helmet');
 const cors = require('cors');
-const rateLimit = require('express-rate-limit');
 const { validateEnv } = require('./config/env');
 const healthRouter = require('./routes/health');
 const authRouter = require('./routes/auth');
@@ -24,6 +23,7 @@ const groupsRouter = require('./routes/groups');
 const workingHoursRouter = require('./routes/workingHours');
 const notificationsRouter = require('./routes/notifications');
 const errorHandler = require('./middleware/errorHandler');
+const { requestLimit } = require('./middleware/requestLimit');
 
 const config = validateEnv();
 
@@ -41,13 +41,7 @@ app.use(
 );
 app.use(express.json());
 
-const baselineLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 300,
-  standardHeaders: true,
-  legacyHeaders: false,
-});
-app.use(baselineLimiter);
+app.use(requestLimit);
 
 app.use('/health', healthRouter);
 app.use('/auth', authRouter);

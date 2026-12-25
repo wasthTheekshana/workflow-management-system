@@ -8,6 +8,7 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 17 | People in one office no longer block each other | ✅ Done | 2026-12-25 |
 | 16 | Mobile-friendly redesign | ✅ Done | 2026-12-25 |
 | 15 | Working-hours deadlines | ✅ Done | 2026-12-25 |
 | 14 | Reminders and escalation for late documents | ✅ Done | 2026-12-24 |
@@ -25,7 +26,19 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Items 1 to 16 are merged into `main`. Nothing is deployed yet.
+Items 1 to 17 are merged into `main`. Nothing is deployed yet.
+
+---
+
+## Build 7: Request limit (2026-12-25)
+
+### 17. People in one office no longer block each other ✅
+- **Before:** the server allowed 300 requests in 15 minutes from one internet address. An office usually shares one address, so about five people with the app open could block each other with "Too many requests".
+- **Now:** each signed-in person has their own 1000 requests in 15 minutes. One person cannot use up another's.
+- **Signing in:** only wrong passwords count towards the limit of 10 in 15 minutes. Before, the eleventh colleague to sign in at the same time was refused.
+- **Word editor:** its server saves and opens everybody's documents from one address. Each document is now counted on its own, so a busy day cannot stop edits from being saved.
+- **Protection stays:** visitors who are not signed in, and anyone with a false sign-in, still get 300 for each address, and guessing passwords still stops after 10 wrong tries.
+- **Where:** `backend/src/middleware/requestLimit.js`, `backend/src/routes/auth.js`. No migration and no new packages.
 
 ---
 
@@ -189,7 +202,6 @@ Items 1 to 16 are merged into `main`. Nothing is deployed yet.
 
 | Issue | Effect |
 |---|---|
-| The server accepts 300 requests in 15 minutes from one internet address, and each open page uses about 60 of them to check for notifications | About five people in the same office can block each other with "Too many requests" |
 | Resubmitting a document does not notify the first approver | They only see it if they check My Tasks |
 | Resubmit can be used more than once on the same document | Duplicate documents |
 | Reassign has no effect on "all must approve" / "any can approve" stages | The new person cannot approve |

@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { VisibleUser } from '../api/users';
 import { VisibleGroup } from '../api/groups';
+import { t } from '../i18n';
 import { useWorkingHours } from '../api/workingHours';
 import { describeInWorkingDays } from '../utils/workingHours';
 import { Button, Field, Input, Select } from './ui';
@@ -11,11 +12,10 @@ export interface StageRow {
   assigneeId: string;
   assigneeGroupLevel?: number | null;
   slaHours?: number | null;
+  requireSignature?: boolean;
 }
 
 export function emptyStageRow(): StageRow {
-  return { name: '', assigneeType: 'user', assigneeId: '' };
-  return { name: '', assigneeType: 'user', assigneeId: '', assigneeGroupLevel: null };
   return { name: '', assigneeType: 'user', assigneeId: '', assigneeGroupLevel: null, slaHours: null };
 }
 
@@ -71,7 +71,7 @@ export function StageBuilder({
       if (lowest === null) return;
       revealInvalid.current = lowest;
       setOpenIndex(lowest);
-      setRevealTick((t) => t + 1);
+      setRevealTick((tick) => tick + 1);
     }, 0);
   }
 
@@ -238,6 +238,14 @@ export function StageBuilder({
                   placeholder="e.g. 24"
                 />
               </Field>
+              <label className="flex min-h-11 items-center gap-2 sm:min-h-8">
+                <input
+                  type="checkbox"
+                  checked={row.requireSignature ?? false}
+                  onChange={(e) => onUpdateRow(index, { requireSignature: e.target.checked })}
+                />
+                {t('Must sign to approve')}
+              </label>
             </div>
           </div>
         );

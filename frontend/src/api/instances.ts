@@ -37,6 +37,7 @@ export interface StageInfo {
   allowed_actions: string[];
   sla_hours?: number | null;
   consensus_type?: 'single' | 'all' | 'any';
+  require_signature: boolean;
   conditions?: StageConditions | null;
 }
 
@@ -80,6 +81,18 @@ export interface InstanceReference {
   ticket_number: number;
 }
 
+export interface InstanceSignature {
+  id: string;
+  stageOrder: number;
+  stageName: string;
+  signerName: string;
+  onBehalfOfName: string | null;
+  signedAt: string;
+  // True once the request was sent back past this stage.
+  isVoided: boolean;
+  image: string;
+}
+
 export interface InstanceWithStage extends WorkflowInstance {
   currentStage: StageInfo;
   // Null when the request is only a form, without a document.
@@ -95,6 +108,7 @@ export interface InstanceWithStage extends WorkflowInstance {
   resubmittedFrom: InstanceReference | null;
   resubmittedAs: InstanceReference | null;
   canAddFiles: boolean;
+  signatures: InstanceSignature[];
 }
 
 export interface TaskListItem extends WorkflowInstance {
@@ -156,6 +170,7 @@ export interface AdhocStageInput {
   assigneeId: string;
   assigneeGroupLevel?: number | null;
   slaHours?: number | null;
+  requireSignature?: boolean;
 }
 
 export function getMyTasks(): Promise<MyTasksResponse> {
@@ -231,10 +246,17 @@ export interface SeenState {
   expectedVersionNumber?: number;
 }
 
-export function forwardInstance(id: string, seen: SeenState, comment?: string): Promise<WorkflowInstance> {
+// `signature` is for stages that must be signed; without an image the saved
+// signature is used.
+export function forwardInstance(
+  id: string,
+  seen: SeenState,
+  comment?: string,
+  signature?: { password: string; image?: string },
+): Promise<WorkflowInstance> {
   return apiFetch(`/instances/${id}/forward`, {
     method: 'POST',
-    body: JSON.stringify({ comment, ...seen }),
+    body: JSON.stringify({ comment, ...seen, signature }),
   });
 }
 
@@ -263,6 +285,12 @@ export function resubmitInstance(id: string, formValues?: FormValues): Promise<W
 
 export function cancelInstance(id: string, comment?: string): Promise<WorkflowInstance> {
   return apiFetch(`/instances/${id}/cancel`, { method: 'POST', body: JSON.stringify({ comment }) });
+}
+
+// A PDF that says who approved the request, with their signatures.
+export function downloadCertificate(id: string): Promise<Blob> {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  return apiFetchBlob(`/instances/${id}/certificate?timeZone=${encodeURIComponent(timeZone)}`);
 }
 
 export function getInstanceHistory(id: string): Promise<InstanceHistory> {

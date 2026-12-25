@@ -23,6 +23,8 @@ export interface WorkflowStage {
   // Who hears about an overdue document; administrators when empty.
   escalation_user_id: string | null;
   consensus_type?: 'single' | 'all' | 'any';
+  // Approving takes a drawn signature and the password.
+  require_signature: boolean;
   // When a request passes this stage; always when null.
   conditions: StageConditions | null;
   created_at: string;
@@ -58,6 +60,7 @@ export interface StageInput {
   slaHours: number | null;
   escalationUserId: string | null;
   consensusType: 'single' | 'all' | 'any';
+  requireSignature: boolean;
   conditions: StageConditions | null;
 }
 

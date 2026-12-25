@@ -189,6 +189,7 @@ async function parseStage(tenantId, input) {
     sla_hours: parseSlaHours(input.slaHours),
     consensus_type: parseConsensusType(input.consensusType),
     escalation_user_id: await parseEscalationUser(tenantId, input.escalationUserId),
+    require_signature: input.requireSignature === true,
   };
 }
 

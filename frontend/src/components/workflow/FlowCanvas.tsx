@@ -98,6 +98,7 @@ function StageSummary({ stage, position, people, questions, problem }: { stage: 
       <span className="mt-2 flex flex-wrap gap-1.5 empty:hidden">
         {stage.consensusType === 'all' && <Badge tone="consensus">{t('Everyone must approve')}</Badge>}
         {stage.consensusType === 'any' && <Badge tone="consensus">{t('First approval is enough')}</Badge>}
+        {stage.requireSignature && <Badge tone="approved">{t('Must sign')}</Badge>}
         {stage.slaHours && <Badge tone="progress">{t('Time limit: {limit}', { limit: formatLimit(Number(stage.slaHours), workingHours) })}</Badge>}
       </span>
       {problem && <span className="mt-2 block break-words text-status-overdue">{problem}</span>}

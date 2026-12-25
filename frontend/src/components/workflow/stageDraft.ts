@@ -20,6 +20,7 @@ export interface StageDraft {
   slaHours: string;
   escalationUserId: string;
   consensusType: 'single' | 'all' | 'any';
+  requireSignature: boolean;
   conditions: ConditionsDraft | null;
 }
 
@@ -40,6 +41,7 @@ export function newStage(assigneeType: AssigneeType): StageDraft {
     slaHours: '',
     escalationUserId: '',
     consensusType: 'single',
+    requireSignature: false,
     conditions: null,
   };
 }
@@ -58,6 +60,7 @@ export function toStageDraft(stage: WorkflowStage, { users }: People): StageDraf
     slaHours: String(stage.sla_hours ?? ''),
     escalationUserId: canTell ? stage.escalation_user_id! : '',
     consensusType: stage.consensus_type ?? 'single',
+    requireSignature: stage.require_signature,
     conditions: toConditionsDraft(stage.conditions),
   };
 }
@@ -76,6 +79,7 @@ export function toStageInput(stage: StageDraft, questions: RouteQuestion[]): Sta
     slaHours: stage.slaHours ? Number(stage.slaHours) : null,
     escalationUserId: stage.slaHours ? stage.escalationUserId || null : null,
     consensusType: stage.consensusType,
+    requireSignature: stage.requireSignature,
     conditions: readConditions(stage.conditions, questions).conditions,
   };
 }

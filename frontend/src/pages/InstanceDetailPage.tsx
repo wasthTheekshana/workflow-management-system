@@ -5,6 +5,7 @@ import {
   addInstanceContentVersion,
   cancelInstance,
   claimInstance,
+  downloadCertificate,
   downloadCurrentFile,
   forwardInstance,
   getCurrentContent,
@@ -18,6 +19,7 @@ import {
   unclaimInstance,
   uploadInstanceVersion,
 } from '../api/instances';
+import { saveOwnSignature } from '../api/signature';
 import { useAuth } from '../context/AuthContext';
 import { ApiError } from '../api/client';
 import { getInstanceEditConfig } from '../api/documentEditing';
@@ -34,6 +36,7 @@ import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
 import { t } from '../i18n';
 import { describeConditions } from '../utils/stageConditions';
+import { saveFile } from '../utils/saveFile';
 import { formatTicket } from '../utils/ticket';
 import { DocumentPanel } from '../components/DocumentPanel';
 import { DocumentDiffViewer } from '../components/DocumentDiffViewer';
@@ -56,6 +59,8 @@ import {
   tabPanelProps,
 } from '../components/ui';
 import { AuditTimeline } from '../components/instance/AuditTimeline';
+import { SignatureList } from '../components/signature/SignatureList';
+import { Signing, SignSheet } from '../components/signature/SignSheet';
 import { DecisionBar } from '../components/instance/DecisionBar';
 import { FormAnswers } from '../components/form/FormAnswers';
 import { ResubmitSheet } from '../components/form/ResubmitSheet';
@@ -113,6 +118,7 @@ function InstanceDetail({ id }: { id: string }) {
   const [attachmentToDelete, setAttachmentToDelete] = useState<InstanceAttachment | null>(null);
   const [hasUnsentEdits, setHasUnsentEdits] = useState(false);
   const [isResubmitOpen, setIsResubmitOpen] = useState(false);
+  const [isSignOpen, setIsSignOpen] = useState(false);
   const unsavedText = useRef<unknown>(null);
 
   const {
@@ -227,11 +233,16 @@ function InstanceDetail({ id }: { id: string }) {
     onError: (err) => onError(err, 'Upload failed'),
   });
   const forwardMutation = useMutation({
-    mutationFn: async () => {
+    mutationFn: async (signing?: Signing) => {
       await saveUnsavedText();
-      return forwardInstance(id, seenState(), comment || undefined);
+      if (signing?.keep && signing.image) {
+        await saveOwnSignature(signing.image);
+        queryClient.invalidateQueries({ queryKey: ['ownSignature'] });
+      }
+      return forwardInstance(id, seenState(), comment || undefined, signing && { password: signing.password, image: signing.image });
     },
     onSuccess: () => {
+      setIsSignOpen(false);
       setComment('');
       return invalidateAll();
     },
@@ -291,6 +302,11 @@ function InstanceDetail({ id }: { id: string }) {
     },
     onError: (err) => onError(err, 'Download failed'),
   });
+  const certificateMutation = useMutation({
+    mutationFn: () => downloadCertificate(id),
+    onSuccess: (blob) => saveFile(blob, `${formatTicket(detail!.ticket_number)}.pdf`),
+    onError: (err) => onError(err, t('The certificate could not be made')),
+  });
   const saveContentMutation = useMutation({
     mutationFn: (content: unknown) => {
       unsavedText.current = content;
@@ -333,6 +349,12 @@ function InstanceDetail({ id }: { id: string }) {
     setError(null);
     uploadMutation.mutate(file);
     event.target.value = '';
+  }
+
+  function handleForward() {
+    setError(null);
+    if (detail!.currentStage.require_signature) setIsSignOpen(true);
+    else forwardMutation.mutate(undefined);
   }
 
   function handleResubmit() {
@@ -461,7 +483,7 @@ function InstanceDetail({ id }: { id: string }) {
         <ResubmissionNote text="This replaces" to={detail.resubmittedFrom} canOpen={canOpenResubmission} />
       )}
 
-      {error && !isResubmitOpen && (
+      {error && !isResubmitOpen && !isSignOpen && (
         <div className="mb-4">
           <InlineError>{error}</InlineError>
         </div>
@@ -489,6 +511,11 @@ function InstanceDetail({ id }: { id: string }) {
               </Panel>
             )}
             <div className="mb-4 flex flex-wrap gap-2">
+              {instance.status === 'completed' && (
+                <Button type="button" onClick={() => certificateMutation.mutate()} loading={certificateMutation.isPending}>
+                  {certificateMutation.isPending ? t('Making the certificate…') : t('Download certificate')}
+                </Button>
+              )}
               {isDocx && (
                 <Button
                   type="button"
@@ -536,8 +563,8 @@ function InstanceDetail({ id }: { id: string }) {
           {hasDecisionButtons && (
           <DecisionBar note={hasUnsentEdits && !isDeciding ? 'Saving your edits… you can decide in a moment.' : undefined}>
             {showForward && (
-              <Button type="button" onClick={() => forwardMutation.mutate()} disabled={cannotDecideYet}>
-                {isConsensusStage ? 'Approve Stage' : 'Forward'}
+              <Button type="button" onClick={handleForward} disabled={cannotDecideYet}>
+                {currentStage.require_signature ? t('Approve and sign') : isConsensusStage ? 'Approve Stage' : 'Forward'}
               </Button>
             )}
             {canClaim && (
@@ -761,6 +788,7 @@ function InstanceDetail({ id }: { id: string }) {
                         />
                         <span className={`min-w-0 break-words ${isCurrent ? 'font-medium text-ink' : 'text-muted'}`}>
                           {s.stage_order}. {s.name}
+                          {s.applies && s.require_signature && !isDone && <span className="block text-xs">{t('Must be signed')}</span>}
                           {!s.applies && (
                             <span className="block text-xs">
                               {t('Not needed here: only when {condition}', {
@@ -773,6 +801,14 @@ function InstanceDetail({ id }: { id: string }) {
                     );
                   })}
                 </ol>
+              </Panel>
+            </div>
+          )}
+
+          {instance.signatures.length > 0 && (
+            <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
+              <Panel title={t('Signatures')} padded={false}>
+                <SignatureList signatures={instance.signatures} />
               </Panel>
             </div>
           )}
@@ -903,6 +939,22 @@ function InstanceDetail({ id }: { id: string }) {
           </div>
         </div>
       </div>
+
+      {isSignOpen && (
+        <SignSheet
+          ticket={ticketLabel}
+          error={error}
+          loading={forwardMutation.isPending}
+          onSubmit={(signing) => {
+            setError(null);
+            forwardMutation.mutate(signing);
+          }}
+          onClose={() => {
+            setIsSignOpen(false);
+            setError(null);
+          }}
+        />
+      )}
 
       {isResubmitOpen && (
         <ResubmitSheet

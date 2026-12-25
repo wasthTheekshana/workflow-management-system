@@ -13,6 +13,7 @@ const { stageApplies } = require('../utils/stageConditions');
 const { listVisibleUsers, listVisibleGroups } = require('./visibilityService');
 const { enterStage } = require('./workingHoursService');
 const { saveOpenEdits, forgetSessions } = require('./editSessionService');
+const { prepareSignature, recordSignature, voidSignatures } = require('./signatureService');
 
 const ADHOC_ASSIGNEE_TYPES = ['user', 'group'];
 const ADHOC_DEFAULT_ALLOWED_ACTIONS = ['forward', 'send_back', 'reject'];
@@ -79,6 +80,7 @@ async function createAdhocWorkflowTemplate(trx, tenantId, userId, isAdmin, docum
       assigneeGroupLevel,
       slaHours,
       consensusType,
+      requireSignature: stage.requireSignature === true,
     });
   }
 
@@ -103,6 +105,7 @@ async function createAdhocWorkflowTemplate(trx, tenantId, userId, isAdmin, docum
       allowed_actions: JSON.stringify(ADHOC_DEFAULT_ALLOWED_ACTIONS),
       sla_hours: stage.slaHours,
       consensus_type: stage.consensusType,
+      require_signature: stage.requireSignature,
     })),
   );
 
@@ -811,7 +814,9 @@ async function saveEditsBeforeDecision(tenantId, userId, instanceId) {
   }
 }
 
-async function forwardInstance(tenantId, userId, instanceId, comment, expectedStageOrder, expectedVersionNumber) {
+// `signing` is { password, image, origin }, for stages that must be signed.
+async function forwardInstance(tenantId, userId, instanceId, comment, expectedStageOrder, expectedVersionNumber, signing) {
+  const signature = await prepareSignature(tenantId, userId, signing, signing?.origin);
   await saveEditsBeforeDecision(tenantId, userId, instanceId);
   return withLockedInstance(tenantId, instanceId, async (trx, detail) => {
     const { instance, stage } = detail;
@@ -831,9 +836,13 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
       throw new AppError(403, 'You are not authorized to act on this instance right now');
     }
     const onBehalfOfId = onBehalfOf(decider, userId);
+    if (stage.require_signature && !signature) {
+      throw new AppError(400, 'This stage needs your signature');
+    }
 
     if (consensusType === 'single') {
       await recordApproval(trx, instance, userId, decider, comment);
+      if (stage.require_signature) await recordSignature(trx, instance, stage, signature, onBehalfOfId);
     } else {
       const existingApproval = await trx('instance_stage_approvals')
         .where({
@@ -849,6 +858,7 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
       }
 
       await recordApproval(trx, instance, userId, decider, comment);
+      if (stage.require_signature) await recordSignature(trx, instance, stage, signature, onBehalfOfId);
       await trx('stage_actions').insert({
         tenant_id: tenantId,
         workflow_instance_id: instanceId,
@@ -914,6 +924,7 @@ async function sendBackInstance(tenantId, userId, instanceId, comment, targetSta
       .where({ tenant_id: tenantId, workflow_instance_id: instanceId })
       .where('stage_order', '>=', resolvedTargetStageOrder)
       .del();
+    await voidSignatures(trx, instance, resolvedTargetStageOrder);
 
     const [updated] = await trx('workflow_instances')
       .where({ tenant_id: tenantId, id: instanceId })

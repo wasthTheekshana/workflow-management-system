@@ -26,6 +26,7 @@ function toStageInput(row: StageRow): AdhocStageInput {
     assigneeId: row.assigneeId,
     assigneeGroupLevel: row.assigneeGroupLevel,
     slaHours: row.slaHours,
+    requireSignature: row.requireSignature,
   };
 }
 

@@ -136,6 +136,13 @@ export function StageFields({ stage, people, questions, onChange }: StageFieldsP
         </div>
       </fieldset>
 
+      <Field label={t('Signature')} hint={stage.requireSignature ? t('Approving this stage takes a drawn signature and the password.') : undefined}>
+        <Select value={stage.requireSignature ? 'yes' : 'no'} onChange={(e) => onChange({ requireSignature: e.target.value === 'yes' })}>
+          <option value="no">{t('Not needed')}</option>
+          <option value="yes">{t('Must sign to approve')}</option>
+        </Select>
+      </Field>
+
       <Field
         label={t('Time limit in hours (optional)')}
         hint={[

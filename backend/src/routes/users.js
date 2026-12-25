@@ -3,6 +3,7 @@ const express = require('express');
 const { authenticate } = require('../middleware/auth');
 const { listVisibleUsers } = require('../services/visibilityService');
 const { updateOwnProfile } = require('../services/userService');
+const { getOwnSignature, saveOwnSignature, removeOwnSignature } = require('../services/signatureService');
 const { listOwnCovers, createCover, endCover } = require('../services/leaveCoverService');
 
 const router = express.Router();
@@ -24,6 +25,31 @@ router.patch('/me', async (req, res, next) => {
       newPassword: req.body.newPassword,
     });
     res.status(200).json(user);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/me/signature', async (req, res, next) => {
+  try {
+    res.status(200).json(await getOwnSignature(req.user.tenantId, req.user.userId));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/me/signature', async (req, res, next) => {
+  try {
+    res.status(200).json(await saveOwnSignature(req.user.tenantId, req.user.userId, req.body.image));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.delete('/me/signature', async (req, res, next) => {
+  try {
+    await removeOwnSignature(req.user.tenantId, req.user.userId);
+    res.status(204).end();
   } catch (err) {
     next(err);
   }

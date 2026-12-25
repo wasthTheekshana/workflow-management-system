@@ -2,6 +2,7 @@ import { FormEvent, useState } from 'react';
 import { updateProfile } from '../api/auth';
 import { ApiError } from '../api/client';
 import { MyLeaveSection } from '../components/MyLeaveSection';
+import { SignatureSection } from '../components/signature/SignatureSection';
 import { Button, Field, Input, InlineError, PageHeader, Panel } from '../components/ui';
 
 export function ProfilePage() {
@@ -88,6 +89,8 @@ export function ProfilePage() {
             </Button>
           </form>
         </Panel>
+
+        <SignatureSection />
 
         <MyLeaveSection />
       </div>

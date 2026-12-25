@@ -39,7 +39,8 @@ app.use(
     origin: config.corsOrigins.length > 0 ? config.corsOrigins : false,
   }),
 );
-app.use(express.json());
+// Filled-in forms and documents written in the system can be long.
+app.use(express.json({ limit: '1mb' }));
 
 app.use(requestLimit);
 

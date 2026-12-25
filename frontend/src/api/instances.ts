@@ -1,13 +1,16 @@
 import { apiFetch, apiFetchBlob } from './client';
 import type { ContentFormat } from './templateFiles';
 import type { VisibleUser } from './users';
+import type { FormField, FormValues } from '../utils/form';
 
 export interface WorkflowInstance {
   id: string;
   ticket_number: number;
   document_type_id: string;
   workflow_template_id: string;
-  template_file_version_id: string;
+  template_file_version_id: string | null;
+  form_fields: FormField[];
+  form_values: FormValues;
   current_stage_order: number;
   status: 'in_progress' | 'completed' | 'rejected' | 'cancelled';
   claimed_by: string | null;
@@ -68,7 +71,8 @@ export interface StageApprovalsSummary {
 
 export interface InstanceWithStage extends WorkflowInstance {
   currentStage: StageInfo;
-  contentFormat: ContentFormat;
+  // Null when the request is only a form, without a document.
+  contentFormat: ContentFormat | null;
   workflowStages?: StageInfo[];
   stageApprovals?: StageApprovalsSummary;
   // The colleague on leave in whose name the user can act here.
@@ -125,6 +129,8 @@ export interface StartableDocumentType {
   id: string;
   name: string;
   workflow_mode: 'predefined' | 'adhoc';
+  template_file_id: string | null;
+  form_fields: FormField[];
 }
 
 export interface AdhocStageInput {
@@ -143,8 +149,12 @@ export function listStartableDocumentTypes(): Promise<StartableDocumentType[]> {
   return apiFetch('/document-types');
 }
 
-export function startInstance(documentTypeId: string, stages?: AdhocStageInput[]): Promise<WorkflowInstance> {
-  return apiFetch('/instances', { method: 'POST', body: JSON.stringify({ documentTypeId, stages }) });
+export function startInstance(
+  documentTypeId: string,
+  stages?: AdhocStageInput[],
+  formValues?: FormValues,
+): Promise<WorkflowInstance> {
+  return apiFetch('/instances', { method: 'POST', body: JSON.stringify({ documentTypeId, stages, formValues }) });
 }
 
 export function startInstanceFromOwnDocument(input: {
@@ -230,8 +240,8 @@ export function rejectInstance(id: string, seen: SeenState, comment?: string): P
   });
 }
 
-export function resubmitInstance(id: string): Promise<WorkflowInstance> {
-  return apiFetch(`/instances/${id}/resubmit`, { method: 'POST' });
+export function resubmitInstance(id: string, formValues?: FormValues): Promise<WorkflowInstance> {
+  return apiFetch(`/instances/${id}/resubmit`, { method: 'POST', body: JSON.stringify({ formValues }) });
 }
 
 export function cancelInstance(id: string, comment?: string): Promise<WorkflowInstance> {

@@ -2,6 +2,7 @@ const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
 const { assertAllowedUpload } = require('../utils/fileValidation');
+const { parseFormValues, answersStillAsked, assertHasDocument } = require('../utils/requestForm');
 const { saveUploadedFile } = require('./fileStorageService');
 const { notifyStage, notifyUser, notifyAssignee } = require('./notificationService');
 const { listIdentities, findActingIdentity, findEditorIdentity } = require('./actingIdentityService');
@@ -116,10 +117,11 @@ async function getInstanceDetail(tenantId, instanceId, conn = db, { lock = false
     .where({ tenant_id: tenantId, id: instance.document_type_id })
     .first();
 
-  const templateFile = await conn('template_files')
-    .where({ tenant_id: tenantId, id: documentType.template_file_id })
-    .first();
-  documentType.content_format = templateFile.content_format;
+  // A request that is only a form has no document, so no format either.
+  const templateFile = documentType.template_file_id
+    ? await conn('template_files').where({ tenant_id: tenantId, id: documentType.template_file_id }).first()
+    : null;
+  documentType.content_format = templateFile ? templateFile.content_format : null;
 
   const stage = await conn('workflow_stages')
     .where({
@@ -286,7 +288,7 @@ async function getStageApprovals(tenantId, instanceId, stageOrder) {
   };
 }
 
-async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages) {
+async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages, formValues) {
   assertUuid(documentTypeId, 'documentTypeId');
   const documentType = await db('document_types').where({ tenant_id: tenantId, id: documentTypeId }).first();
   if (!documentType) {
@@ -296,13 +298,20 @@ async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages) 
     throw new AppError(400, 'This document type is one-off and cannot be reused to start another instance');
   }
 
-  const latestTemplateVersion = await db('template_file_versions')
-    .where({ tenant_id: tenantId, template_file_id: documentType.template_file_id })
-    .orderBy('version_number', 'desc')
-    .first();
-  if (!latestTemplateVersion) {
-    throw new AppError(400, 'The linked template file has no uploaded versions yet');
+  let templateVersionId = null;
+  if (documentType.template_file_id) {
+    const latestTemplateVersion = await db('template_file_versions')
+      .where({ tenant_id: tenantId, template_file_id: documentType.template_file_id })
+      .orderBy('version_number', 'desc')
+      .first();
+    if (!latestTemplateVersion) {
+      throw new AppError(400, 'The linked template file has no uploaded versions yet');
+    }
+    templateVersionId = latestTemplateVersion.id;
+  } else if (documentType.form_fields.length === 0) {
+    throw new AppError(400, 'This form has no questions yet. Ask an administrator to add them.');
   }
+  const answers = parseFormValues(documentType.form_fields, formValues);
 
   if (documentType.workflow_mode !== 'adhoc' && stages !== undefined) {
     throw new AppError(400, 'stages must not be provided for a predefined-workflow document type');
@@ -330,7 +339,9 @@ async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages) 
       .insert({
         tenant_id: tenantId,
         document_type_id: documentTypeId,
-        template_file_version_id: latestTemplateVersion.id,
+        template_file_version_id: templateVersionId,
+        form_fields: JSON.stringify(documentType.form_fields),
+        form_values: JSON.stringify(answers),
         workflow_template_id: workflowTemplateId,
         current_stage_order: 1,
         status: 'in_progress',
@@ -593,6 +604,7 @@ async function assertAcceptsVersionFrom(instance, stage, userId, conn = db) {
 async function addInstanceVersion(tenantId, userId, instanceId, file) {
   const { instance, documentType, stage } = await getInstanceDetail(tenantId, instanceId);
   await assertAcceptsVersionFrom(instance, stage, userId);
+  assertHasDocument(instance);
   if (documentType.content_format !== 'docx') {
     throw new AppError(400, 'This instance does not accept file uploads; it is a rich-text document');
   }
@@ -613,6 +625,7 @@ async function addInstanceVersion(tenantId, userId, instanceId, file) {
 async function addInstanceContentVersion(tenantId, userId, instanceId, content) {
   return withLockedInstance(tenantId, instanceId, async (trx, { instance, documentType, stage }) => {
     await assertAcceptsVersionFrom(instance, stage, userId, trx);
+    assertHasDocument(instance);
     if (documentType.content_format !== 'richtext') {
       throw new AppError(400, 'This instance is not a rich-text document');
     }
@@ -625,6 +638,7 @@ async function addInstanceContentVersion(tenantId, userId, instanceId, content) 
 
 async function getCurrentContent(tenantId, instanceId) {
   const { instance } = await getInstanceDetail(tenantId, instanceId);
+  assertHasDocument(instance);
 
   const latestInstanceVersion = await db('instance_versions')
     .where({ tenant_id: tenantId, workflow_instance_id: instanceId })
@@ -643,6 +657,7 @@ async function getCurrentContent(tenantId, instanceId) {
 
 async function getCurrentFileInfo(tenantId, instanceId) {
   const { instance } = await getInstanceDetail(tenantId, instanceId);
+  assertHasDocument(instance);
 
   const latestInstanceVersion = await db('instance_versions')
     .where({ tenant_id: tenantId, workflow_instance_id: instanceId })
@@ -993,9 +1008,10 @@ async function rejectInstance(tenantId, userId, instanceId, comment, expectedSta
   });
 }
 
-async function resubmitInstance(tenantId, userId, instanceId) {
-  return withLockedInstance(tenantId, instanceId, async (trx, { instance }) => {
-
+// Without new answers, the ones given before are sent again.
+async function resubmitInstance(tenantId, userId, instanceId, formValues) {
+  const { newInstance, documentType, firstStage } = await withLockedInstance(tenantId, instanceId, async (trx, current) => {
+    const { instance } = current;
     if (instance.status !== 'rejected' && instance.status !== 'cancelled') {
       throw new AppError(400, 'Only rejected or cancelled instances can be resubmitted');
     }
@@ -1015,11 +1031,16 @@ async function resubmitInstance(tenantId, userId, instanceId) {
       .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: 1 })
       .first();
 
-    const [newInstance] = await trx('workflow_instances')
+    const fields = current.documentType.form_fields;
+    const answers = parseFormValues(fields, formValues === undefined ? answersStillAsked(fields, instance.form_values) : formValues);
+
+    const [inserted] = await trx('workflow_instances')
       .insert({
         tenant_id: tenantId,
         document_type_id: instance.document_type_id,
         template_file_version_id: instance.template_file_version_id,
+        form_fields: JSON.stringify(fields),
+        form_values: JSON.stringify(answers),
         workflow_template_id: workflowTemplateId,
         current_stage_order: 1,
         status: 'in_progress',
@@ -1036,7 +1057,7 @@ async function resubmitInstance(tenantId, userId, instanceId) {
     if (lastVersion) {
       await trx('instance_versions').insert({
         tenant_id: tenantId,
-        workflow_instance_id: newInstance.id,
+        workflow_instance_id: inserted.id,
         version_number: 1,
         file_path: lastVersion.file_path,
         content: lastVersion.content === null ? null : JSON.stringify(lastVersion.content),
@@ -1044,8 +1065,15 @@ async function resubmitInstance(tenantId, userId, instanceId) {
       });
     }
 
-    return newInstance;
+    return { newInstance: inserted, documentType: current.documentType, firstStage: stage1 };
   });
+
+  await notifyStage(tenantId, newInstance.id, 'assigned', firstStage, {
+    documentTypeName: documentType.name,
+    stageName: firstStage.name,
+  });
+
+  return newInstance;
 }
 
 async function reassignInstance(tenantId, adminId, instanceId, targetUserId, comment) {

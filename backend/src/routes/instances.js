@@ -66,6 +66,7 @@ router.post('/', async (req, res, next) => {
       req.user.isAdmin,
       req.body.documentTypeId,
       req.body.stages,
+      req.body.formValues,
     );
     res.status(201).json(instance);
   } catch (err) {
@@ -259,7 +260,7 @@ router.post('/:id/reject', async (req, res, next) => {
 
 router.post('/:id/resubmit', async (req, res, next) => {
   try {
-    const instance = await resubmitInstance(req.user.tenantId, req.user.userId, req.params.id);
+    const instance = await resubmitInstance(req.user.tenantId, req.user.userId, req.params.id, req.body.formValues);
     res.status(201).json(instance);
   } catch (err) {
     next(err);

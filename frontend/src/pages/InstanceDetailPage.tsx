@@ -1,5 +1,5 @@
 import { ChangeEvent, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   addInstanceContentVersion,
@@ -10,6 +10,7 @@ import {
   getCurrentContent,
   getInstance,
   getInstanceHistory,
+  listStartableDocumentTypes,
   rejectInstance,
   resubmitInstance,
   sendBackInstance,
@@ -54,6 +55,9 @@ import {
 } from '../components/ui';
 import { AuditTimeline } from '../components/instance/AuditTimeline';
 import { DecisionBar } from '../components/instance/DecisionBar';
+import { FormAnswers } from '../components/form/FormAnswers';
+import { ResubmitSheet } from '../components/form/ResubmitSheet';
+import type { FormValues } from '../utils/form';
 
 function formatBytes(bytes: number): string {
   if (bytes === 0) return '0 B';
@@ -78,6 +82,7 @@ const DETAIL_TABS_PREFIX = 'instance-detail';
 export function InstanceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { decoded } = useAuth();
+  const navigate = useNavigate();
   const queryClient = useQueryClient();
   const { data: workingHours } = useWorkingHours();
   const [comment, setComment] = useState('');
@@ -93,6 +98,7 @@ export function InstanceDetailPage() {
   const [confirmReject, setConfirmReject] = useState(false);
   const [attachmentToDelete, setAttachmentToDelete] = useState<InstanceAttachment | null>(null);
   const [hasUnsentEdits, setHasUnsentEdits] = useState(false);
+  const [isResubmitOpen, setIsResubmitOpen] = useState(false);
 
   const {
     data: detail,
@@ -117,6 +123,19 @@ export function InstanceDetailPage() {
     retry: false,
   });
   const isRichText = detail?.contentFormat === 'richtext';
+  const canResubmit =
+    (detail?.status === 'rejected' || detail?.status === 'cancelled') && detail.created_by === decoded?.userId;
+  // Resubmitting answers the form as it is now, not as it was.
+  const {
+    data: documentTypes,
+    isLoading: isFormLoading,
+    isError: formFailed,
+  } = useQuery({
+    queryKey: ['startableDocumentTypes'],
+    queryFn: listStartableDocumentTypes,
+    enabled: canResubmit,
+  });
+  const formNow = documentTypes?.find((type) => type.id === detail?.document_type_id)?.form_fields ?? [];
   const { data: currentContent, error: contentError } = useQuery({
     queryKey: ['instanceContent', id],
     queryFn: () => getCurrentContent(id!),
@@ -212,9 +231,17 @@ export function InstanceDetailPage() {
     onError: (err) => onError(err, 'Failed to reject'),
   });
   const resubmitMutation = useMutation({
-    mutationFn: () => resubmitInstance(id!),
-    onSuccess: invalidateAll,
-    onError: (err) => onError(err, 'Failed to resubmit'),
+    mutationFn: (values?: FormValues) => resubmitInstance(id!, values),
+    onSuccess: (created) => {
+      setIsResubmitOpen(false);
+      setTab('document');
+      invalidateAll();
+      navigate(`/instances/${created.id}`);
+    },
+    onError: (err) => {
+      onError(err, 'Failed to resubmit');
+      queryClient.invalidateQueries({ queryKey: ['startableDocumentTypes'] });
+    },
   });
   const downloadMutation = useMutation({
     mutationFn: () => downloadCurrentFile(id!),
@@ -269,6 +296,13 @@ export function InstanceDetailPage() {
     event.target.value = '';
   }
 
+  function handleResubmit() {
+    setError(null);
+    if (formFailed) setError('The form could not be loaded. Refresh the page to try again.');
+    else if (formNow.length > 0) setIsResubmitOpen(true);
+    else resubmitMutation.mutate(undefined);
+  }
+
   function handleAttachmentUpload(event: ChangeEvent<HTMLInputElement>) {
     const file = event.target.files?.[0];
     if (!file) return;
@@ -291,6 +325,9 @@ export function InstanceDetailPage() {
   }
 
   const instance = detail;
+  const hasDocument = detail.contentFormat !== null;
+  const isDocx = detail.contentFormat === 'docx';
+  const hasForm = instance.form_fields.length > 0;
   const currentStage = detail.currentStage;
   const userId = decoded?.userId ?? '';
   // While covering for a colleague on leave, their assignment and claims apply.
@@ -319,9 +356,6 @@ export function InstanceDetailPage() {
   const canCancel =
     instance.status === 'in_progress' &&
     (instance.created_by === userId || !!decoded?.isAdmin);
-  const canResubmit =
-    (instance.status === 'rejected' || instance.status === 'cancelled') &&
-    instance.created_by === userId;
 
   const isMine =
     instance.status === 'in_progress' &&
@@ -391,7 +425,7 @@ export function InstanceDetailPage() {
         </p>
       )}
 
-      {error && (
+      {error && !isResubmitOpen && (
         <div className="mb-4">
           <InlineError>{error}</InlineError>
         </div>
@@ -401,7 +435,7 @@ export function InstanceDetailPage() {
         <Tabs
           idPrefix={DETAIL_TABS_PREFIX}
           tabs={[
-            { id: 'document', label: 'Document' },
+            { id: 'document', label: hasDocument ? 'Document' : 'Request' },
             { id: 'activity', label: 'Activity' },
             { id: 'files', label: 'Files', count: attachments?.length },
           ]}
@@ -413,27 +447,34 @@ export function InstanceDetailPage() {
       <div className="flex flex-col gap-5 lg:grid lg:grid-cols-[minmax(0,2fr)_minmax(0,1fr)]">
         <div className="contents min-w-0 lg:flex lg:flex-col lg:gap-5">
           <div {...panel('document', true)} className={`min-w-0 ${show('document')}`}>
+            {hasForm && (
+              <Panel title="Request details" className="mb-4">
+                <FormAnswers fields={instance.form_fields} values={instance.form_values} />
+              </Panel>
+            )}
             <div className="mb-4 flex flex-wrap gap-2">
-              {!isRichText && (
-                <>
-                  <Button
-                    type="button"
-                    variant="secondary"
-                    onClick={() => downloadMutation.mutate()}
-                    disabled={downloadMutation.isPending}
-                  >
-                    Download current file
-                  </Button>
-                  <Button type="button" variant="secondary" onClick={() => invalidateAll()}>
-                    Refresh status
-                  </Button>
-                </>
+              {isDocx && (
+                <Button
+                  type="button"
+                  variant="secondary"
+                  onClick={() => downloadMutation.mutate()}
+                  disabled={downloadMutation.isPending}
+                >
+                  Download current file
+                </Button>
               )}
-              <Button type="button" variant="secondary" onClick={() => setIsDiffModalOpen(true)}>
-                {docIcon}
-                Compare Revisions
-              </Button>
-              {isMine && !isRichText && (
+              {!isRichText && (
+                <Button type="button" variant="secondary" onClick={() => invalidateAll()}>
+                  Refresh status
+                </Button>
+              )}
+              {hasDocument && (
+                <Button type="button" variant="secondary" onClick={() => setIsDiffModalOpen(true)}>
+                  {docIcon}
+                  Compare Revisions
+                </Button>
+              )}
+              {isMine && isDocx && (
                 <label className={`${buttonClass('secondary')} cursor-pointer`}>
                   Upload new version
                   <input
@@ -469,7 +510,7 @@ export function InstanceDetailPage() {
               </Button>
             )}
             {canResubmit && (
-              <Button type="button" onClick={() => resubmitMutation.mutate()} disabled={resubmitMutation.isPending}>
+              <Button type="button" onClick={handleResubmit} disabled={resubmitMutation.isPending || isFormLoading}>
                 Resubmit
               </Button>
             )}
@@ -522,6 +563,7 @@ export function InstanceDetailPage() {
           </DecisionBar>
           )}
 
+          {detail.contentFormat && (
           <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
             <div className="min-h-[70vh] min-w-0">
               <DocumentPanel
@@ -555,7 +597,9 @@ export function InstanceDetailPage() {
               />
             </div>
           </div>
+          )}
 
+          {hasDocument && (
           <div {...panel('document')} className={`min-w-0 ${show('document')}`}>
             <Panel
               title="Version History"
@@ -579,6 +623,7 @@ export function InstanceDetailPage() {
               </ul>
             </Panel>
           </div>
+          )}
         </div>
 
         <div className="contents min-w-0 lg:flex lg:flex-col lg:gap-5">
@@ -812,11 +857,29 @@ export function InstanceDetailPage() {
         </div>
       </div>
 
+      {isResubmitOpen && (
+        <ResubmitSheet
+          fields={formNow}
+          askedBefore={instance.form_fields}
+          answersBefore={instance.form_values}
+          error={error}
+          loading={resubmitMutation.isPending}
+          onSubmit={(values) => {
+            setError(null);
+            resubmitMutation.mutate(values);
+          }}
+          onClose={() => {
+            setIsResubmitOpen(false);
+            setError(null);
+          }}
+        />
+      )}
+
       <ConfirmSheet
         open={confirmReject}
-        title="Reject document"
-        message="Reject this document? This cannot be undone."
-        confirmLabel="Reject document"
+        title={hasDocument ? 'Reject document' : 'Reject request'}
+        message={`Reject this ${hasDocument ? 'document' : 'request'}? This cannot be undone.`}
+        confirmLabel={hasDocument ? 'Reject document' : 'Reject request'}
         destructive
         loading={rejectMutation.isPending}
         onCancel={() => setConfirmReject(false)}

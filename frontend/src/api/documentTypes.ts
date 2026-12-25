@@ -1,11 +1,14 @@
 import { apiFetch } from './client';
+import type { FormField } from '../utils/form';
 
 export type WorkflowMode = 'predefined' | 'adhoc';
 
 export interface DocumentType {
   id: string;
   name: string;
-  template_file_id: string;
+  // Null when people only fill in a form.
+  template_file_id: string | null;
+  form_fields: FormField[];
   workflow_mode: WorkflowMode;
   workflow_template_id: string | null;
   allowed_extensions: string[];
@@ -16,7 +19,8 @@ export interface DocumentType {
 
 export interface DocumentTypeInput {
   name: string;
-  templateFileId: string;
+  templateFileId?: string;
+  formFields?: FormField[];
   workflowMode?: WorkflowMode;
   workflowTemplateId?: string;
   allowedExtensions?: string[];
@@ -25,6 +29,10 @@ export interface DocumentTypeInput {
 
 export function listDocumentTypes(): Promise<DocumentType[]> {
   return apiFetch('/admin/document-types');
+}
+
+export function getDocumentType(id: string): Promise<DocumentType> {
+  return apiFetch(`/admin/document-types/${id}`);
 }
 
 export function createDocumentType(input: DocumentTypeInput): Promise<DocumentType> {

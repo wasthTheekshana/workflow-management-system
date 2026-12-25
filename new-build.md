@@ -8,6 +8,7 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 18 | Request forms with custom fields | ✅ Done | 2026-12-25 |
 | 17 | People in one office no longer block each other | ✅ Done | 2026-12-25 |
 | 16 | Mobile-friendly redesign | ✅ Done | 2026-12-25 |
 | 15 | Working-hours deadlines | ✅ Done | 2026-12-25 |
@@ -26,7 +27,27 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Items 1 to 17 are merged into `main`. Nothing is deployed yet.
+Items 1 to 17 are merged into `main`. Item 18 is on the branch `feat/request-forms`. Nothing is deployed yet.
+
+---
+
+## Build 8: Request forms (2026-12-25)
+
+### 18. Request forms with custom fields ✅
+- **Before:** every request needed a document. For a leave or purchase request, people had to fill in a Word file.
+- **Now:** an administrator can give any document type a form. A type can be only a form, only a document, or both.
+- **Building a form:** Document types → **Form**. Add questions, put them in order and see a preview. Types of answer: short text, long text, number, amount of money, date, choice from a list, yes or no. Each question can be required and can have a help text.
+- **Sending a request:** the form is the Details step of **Start document**, and the answers are shown for review before sending. Problems are marked at the question.
+- **Approvers** see the answers under **Request details**, and the first three in My Tasks.
+- **After a rejection** the submitter presses **Resubmit**, changes the answers and sends a new request. The old one stays as it was.
+- **Changing a form** does not touch requests already sent. Someone filling it in at that moment is told and keeps what they typed.
+- **Also fixed:** the first approver is now told about a resubmitted document. The time limit typed for a stage when starting a document was lost; it is now used.
+- **Limits:** answers cannot be changed after sending, only by rejecting and resubmitting. There is no question for a file; files are added on the request after sending. There is no search or export by answer.
+- **Where:** `requestForm.js`, `documentTypeService.js`, `workflowInstanceService.js`, `frontend/src/components/form/`, `DocumentTypeDetailPage.tsx`, migration `031`.
+
+### Before deploying
+- Migration `031` runs automatically when the API container starts. Back up the database first.
+- It cannot be undone while there are document types or requests without a document.
 
 ---
 
@@ -202,7 +223,6 @@ Items 1 to 17 are merged into `main`. Nothing is deployed yet.
 
 | Issue | Effect |
 |---|---|
-| Resubmitting a document does not notify the first approver | They only see it if they check My Tasks |
 | Resubmit can be used more than once on the same document | Duplicate documents |
 | Reassign has no effect on "all must approve" / "any can approve" stages | The new person cannot approve |
 | Admins see an Approve button on those stages but the server refuses it | Confusing error |
@@ -215,5 +235,4 @@ Items 1 to 17 are merged into `main`. Nothing is deployed yet.
 
 | Development | Status |
 |---|---|
-| Request forms with custom fields | ⏳ Planned |
 | Conditional routing (for example, by amount) | ⏳ Planned |

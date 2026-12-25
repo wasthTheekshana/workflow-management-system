@@ -34,6 +34,7 @@ const { assertCanAccessInstance, assertCanAddFiles, isParticipant } = require('.
 const { listMyTasks, getInstanceHistory } = require('../services/dashboardService');
 const { buildInstanceEditConfig } = require('../services/documentEditingService');
 const { listInstanceVersions, compareInstanceVersions } = require('../services/documentDiffService');
+const { stageApplies } = require('../utils/stageConditions');
 
 const router = express.Router();
 
@@ -124,7 +125,7 @@ router.get('/:id', async (req, res, next) => {
       is_overdue: isOverdue,
       currentStage: stage,
       contentFormat: documentType.content_format,
-      workflowStages,
+      workflowStages: workflowStages.map((row) => ({ ...row, applies: stageApplies(row, instance) })),
       stageApprovals,
       ...(await describeAccess({ instance, stage }, req.user.userId)),
       ...(await findResubmissions(instance)),

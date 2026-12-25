@@ -2,6 +2,7 @@ import { apiFetch, apiFetchBlob } from './client';
 import type { ContentFormat } from './templateFiles';
 import type { VisibleUser } from './users';
 import type { FormField, FormValues } from '../utils/form';
+import type { StageConditions } from '../utils/stageConditions';
 
 export interface WorkflowInstance {
   id: string;
@@ -35,7 +36,11 @@ export interface StageInfo {
   allowed_actions: string[];
   sla_hours?: number | null;
   consensus_type?: 'single' | 'all' | 'any';
+  conditions?: StageConditions | null;
 }
+
+// `applies` is false when the answers of this request do not ask for the stage.
+export type RouteStage = StageInfo & { applies: boolean };
 
 export interface StageApprovalRecord {
   id: string;
@@ -78,7 +83,7 @@ export interface InstanceWithStage extends WorkflowInstance {
   currentStage: StageInfo;
   // Null when the request is only a form, without a document.
   contentFormat: ContentFormat | null;
-  workflowStages?: StageInfo[];
+  workflowStages: RouteStage[];
   stageApprovals?: StageApprovalsSummary;
   // What the user can do here now, and the colleague on leave they would do it for.
   canDecide: boolean;

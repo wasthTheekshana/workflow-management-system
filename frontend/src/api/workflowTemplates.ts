@@ -1,4 +1,5 @@
 import { apiFetch } from './client';
+import type { RouteQuestion, StageConditions } from '../utils/stageConditions';
 
 export interface WorkflowTemplate {
   id: string;
@@ -22,11 +23,14 @@ export interface WorkflowStage {
   // Who hears about an overdue document; administrators when empty.
   escalation_user_id: string | null;
   consensus_type?: 'single' | 'all' | 'any';
+  // When a request passes this stage; always when null.
+  conditions: StageConditions | null;
   created_at: string;
 }
 
 export interface WorkflowTemplateDetail extends WorkflowTemplate {
   stages: WorkflowStage[];
+  questions: RouteQuestion[];
 }
 
 export function listWorkflowTemplates(): Promise<WorkflowTemplate[]> {
@@ -41,47 +45,29 @@ export function createWorkflowTemplate(name: string): Promise<WorkflowTemplate> 
   return apiFetch('/admin/workflow-templates', { method: 'POST', body: JSON.stringify({ name }) });
 }
 
-export interface AddStageInput {
-  stageOrder: number;
+export interface StageInput {
+  // Set for a stage that exists already, so it stays the same one.
+  id?: string;
   name: string;
   assigneeType: 'user' | 'role' | 'group';
   assigneeUserId?: string;
   assigneeRoleId?: string;
   assigneeGroupId?: string;
-  assigneeGroupLevel?: number | null;
+  assigneeGroupLevel: number | null;
   allowedActions: string[];
-  slaHours?: number | null;
-  escalationUserId?: string | null;
-  consensusType?: 'single' | 'all' | 'any';
+  slaHours: number | null;
+  escalationUserId: string | null;
+  consensusType: 'single' | 'all' | 'any';
+  conditions: StageConditions | null;
 }
 
-export function addWorkflowStage(workflowTemplateId: string, input: AddStageInput): Promise<WorkflowStage> {
-  return apiFetch(`/admin/workflow-templates/${workflowTemplateId}/stages`, {
-    method: 'POST',
-    body: JSON.stringify(input),
-  });
-}
-
-export interface UpdateStageInput {
-  name: string;
-  assigneeType: 'user' | 'role' | 'group';
-  assigneeUserId?: string;
-  assigneeRoleId?: string;
-  assigneeGroupId?: string;
-  assigneeGroupLevel?: number | null;
-  allowedActions: string[];
-  slaHours?: number | null;
-  escalationUserId?: string | null;
-  consensusType?: 'single' | 'all' | 'any';
-}
-
-export function updateWorkflowStage(
-  workflowTemplateId: string,
-  stageOrder: number,
-  input: UpdateStageInput,
-): Promise<WorkflowStage> {
-  return apiFetch(`/admin/workflow-templates/${workflowTemplateId}/stages/${stageOrder}`, {
-    method: 'PATCH',
-    body: JSON.stringify(input),
+// Saves the whole list in this order; stages left out are removed.
+export function saveWorkflowStages(
+  { id, updated_at }: WorkflowTemplate,
+  stages: StageInput[],
+): Promise<WorkflowTemplateDetail> {
+  return apiFetch(`/admin/workflow-templates/${id}/stages`, {
+    method: 'PUT',
+    body: JSON.stringify({ stages, expectedUpdatedAt: updated_at }),
   });
 }

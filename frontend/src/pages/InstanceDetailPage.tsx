@@ -32,6 +32,8 @@ import {
 import { useWorkingHours } from '../api/workingHours';
 import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
+import { t } from '../i18n';
+import { describeConditions } from '../utils/stageConditions';
 import { formatTicket } from '../utils/ticket';
 import { DocumentPanel } from '../components/DocumentPanel';
 import { DocumentDiffViewer } from '../components/DocumentDiffViewer';
@@ -392,8 +394,8 @@ function InstanceDetail({ id }: { id: string }) {
 
   const { canDecide, canEdit, canClaim } = detail;
 
-  const allStages = detail.workflowStages || history?.workflowStages || [];
-  const previousStages = allStages.filter((s) => s.stage_order < (instance.current_stage_order ?? 1));
+  const allStages = detail.workflowStages;
+  const previousStages = allStages.filter((s) => s.applies && s.stage_order < instance.current_stage_order);
 
   const ticketLabel = formatTicket(instance.ticket_number);
   const sla = getSlaBadgeInfo(instance.stage_due_at, instance.is_overdue, instance.status);
@@ -407,7 +409,7 @@ function InstanceDetail({ id }: { id: string }) {
       : 'Cancelled';
   const showForward = canDecide && currentStage.allowed_actions.includes('forward');
   const showSendBack =
-    canDecide && currentStage.allowed_actions.includes('send_back') && instance.current_stage_order > 1;
+    canDecide && currentStage.allowed_actions.includes('send_back') && previousStages.length > 0;
   const showReject = canDecide && currentStage.allowed_actions.includes('reject');
   const hasDecisionButtons =
     canClaim || canUnclaim || canCancel || canResubmit || showForward || showSendBack || showReject;
@@ -553,7 +555,7 @@ function InstanceDetail({ id }: { id: string }) {
                 type="button"
                 variant="secondary"
                 onClick={() => {
-                  setTargetStageOrder(instance.current_stage_order - 1);
+                  setTargetStageOrder(previousStages[previousStages.length - 1].stage_order);
                   setSendBackComment(comment);
                   setIsSendBackModalOpen(true);
                 }}
@@ -745,9 +747,12 @@ function InstanceDetail({ id }: { id: string }) {
                 <ol className="flex flex-col gap-2">
                   {allStages.map((s) => {
                     const isCurrent = instance.status === 'in_progress' && s.stage_order === instance.current_stage_order;
-                    const isDone = s.stage_order < (instance.current_stage_order ?? 1);
+                    const isDone =
+                      s.applies &&
+                      (s.stage_order < instance.current_stage_order ||
+                        (instance.status === 'completed' && s.stage_order === instance.current_stage_order));
                     return (
-                      <li key={s.id} className="flex min-w-0 items-center gap-2">
+                      <li key={s.id} className="flex min-w-0 items-baseline gap-2">
                         <span
                           className={`h-2.5 w-2.5 shrink-0 rounded-full ${
                             isCurrent ? 'bg-accent' : isDone ? 'bg-status-approved' : 'bg-rule'
@@ -756,6 +761,13 @@ function InstanceDetail({ id }: { id: string }) {
                         />
                         <span className={`min-w-0 break-words ${isCurrent ? 'font-medium text-ink' : 'text-muted'}`}>
                           {s.stage_order}. {s.name}
+                          {!s.applies && (
+                            <span className="block text-xs">
+                              {t('Not needed here: only when {condition}', {
+                                condition: describeConditions(s.conditions!, instance.form_fields),
+                              })}
+                            </span>
+                          )}
                         </span>
                       </li>
                     );
@@ -876,7 +888,7 @@ function InstanceDetail({ id }: { id: string }) {
                 entries={history?.auditLog ?? []}
                 emptyText="No actions recorded yet."
                 render={(action) => ({
-                  action: action.action_type,
+                  action: action.action_type === 'stage_skipped' ? t('Stage skipped') : action.action_type,
                   at: [
                     action.actor_name &&
                       `${action.actor_name}${action.on_behalf_of_name ? ` on behalf of ${action.on_behalf_of_name}` : ''}`,
@@ -999,10 +1011,10 @@ function InstanceDetail({ id }: { id: string }) {
         }
       >
         <p className="mb-4 text-muted">Select which previous stage you want to return this document to.</p>
-        {previousStages.length > 0 ? (
+        {previousStages.length > 0 && (
           <Field label="Target Stage">
             <Select
-              value={targetStageOrder ?? instance.current_stage_order - 1}
+              value={targetStageOrder ?? ''}
               onChange={(e) => setTargetStageOrder(Number(e.target.value))}
             >
               {previousStages.map((s) => (
@@ -1012,11 +1024,6 @@ function InstanceDetail({ id }: { id: string }) {
               ))}
             </Select>
           </Field>
-        ) : (
-          <div className="mb-4">
-            <p className="mb-1 font-medium text-ink">Target Stage</p>
-            <p className="text-muted">Stage {instance.current_stage_order - 1} (Previous Stage)</p>
-          </div>
         )}
         <Field label="Feedback / Reason for Return (Optional)">
           <Textarea

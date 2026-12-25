@@ -8,6 +8,8 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 21 | Drag-and-drop workflow designer | ✅ Done | 2026-12-25 |
+| 20 | Routing by amount or answer | ✅ Done | 2026-12-25 |
 | 19 | Seven known problems fixed | ✅ Done | 2026-12-25 |
 | 18 | Request forms with custom fields | ✅ Done | 2026-12-25 |
 | 17 | People in one office no longer block each other | ✅ Done | 2026-12-25 |
@@ -29,6 +31,30 @@ Every new development on the Workflow Management System is recorded here, newest
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
 Items 1 to 18 are merged into `main`. Newer items are on a branch and not merged yet. Nothing is deployed yet.
+
+---
+
+## Build 10: Routing and the workflow designer (2026-12-25)
+
+### 20. Routing by amount or answer ✅
+- **Before:** every request went through every stage of its workflow.
+- **Now:** a stage can be needed **only for some answers**. Example: the Director approves only when Cost is more than LKR 100,000.
+- **Questions that can be used:** number, amount of money, choice from a list, and yes or no. A stage can have up to 10 conditions, and either all or at least one of them must be true.
+- **The request shows it:** a stage that is not needed is marked with the reason, and the activity list says it was skipped. Send Back offers only stages the request has passed.
+- **When in doubt, the stage stays.** If the question was left empty, or was changed or removed later, nobody's approval is skipped by accident.
+- **If no stage is needed at all,** the request cannot be sent and the person is told to ask an administrator.
+- **Running requests** keep the rules they started with. A resubmitted request follows its new answers.
+- **Where:** `stageConditions.js`, `workflowInstanceService.js`, `workflowTemplateService.js`, migration `033`.
+
+### 21. Drag-and-drop workflow designer ✅
+- **Before:** stages were a list. They could not be moved or removed, and the number of a stage was typed by hand.
+- **Now:** a workflow is drawn as a flow. Drag a Person, Role or Group block into it, drag stages to another place, and press a stage to change it. It works with a mouse, a finger and the keyboard.
+- **Nothing changes until Save workflow.** Undo changes goes back. If another administrator saved the same workflow meanwhile, the second one is told and nothing is overwritten.
+- **Analytics** follows a stage when it is moved.
+- **Where:** `frontend/src/components/workflow/`, `WorkflowTemplateDetailPage.tsx`, `analyticsService.js`.
+
+### Before deploying
+- Migration `033` runs automatically when the API container starts.
 
 ---
 
@@ -167,7 +193,7 @@ Items 1 to 18 are merged into `main`. Newer items are on a branch and not merged
 - **If the edits cannot be saved,** the action is refused with a clear message instead of losing them.
 - **Edits that arrive too late** (for example from an old tab) are never added. The audit log shows `late_edit_refused` and the person gets a notification. The refused text itself is not kept.
 - **On the page:** the buttons wait while typing is still being sent, and the editor switches to view-only after the decision.
-- **Behaviour to know:** if OnlyOffice is down while someone has a document open in the editor, that document cannot be approved until OnlyOffice is back (4 hours at most).
+- **Behaviour to know:** if OnlyOffice is down while someone has a document open in the editor, that document cannot be approved until OnlyOffice is back (7 days at most since item 19).
 - **Where:** `editSessionService.js`, `onlineEditService.js`, `documentServerClient.js`, migration `027`.
 
 ### 8. Online Word edits are really saved ✅
@@ -242,16 +268,13 @@ Items 1 to 18 are merged into `main`. Newer items are on a branch and not merged
 
 | Issue | Effect |
 |---|---|
-| Resubmit can be used more than once on the same document | Duplicate documents |
-| Reassign has no effect on "all must approve" / "any can approve" stages | The new person cannot approve |
-| Admins see an Approve button on those stages but the server refuses it | Confusing error |
-| My Tasks loads every running document in the company | Slows down as usage grows |
-| Removing the last person who has not approved from an "all must approve" group does not move the document on (seen in the code, not tested) | The document can get stuck |
-| Forward does not save typed text in documents written in the system; Save must be pressed first (seen in the code, not tested) | Unsaved text is not in the approved document |
-| An editor left open for more than 4 hours can no longer save | Edits typed after that are lost |
+| The average time to finish a document in Analytics is always 0 | The figure cannot be used |
 
 ## Planned next ⏳
 
 | Development | Status |
 |---|---|
-| Conditional routing (for example, by amount) | ⏳ Planned |
+| Search, filters and Excel export | 🔄 In progress |
+| Approval certificate (PDF) | ⏳ Planned |
+| Electronic signatures | ⏳ Planned |
+| Sinhala and Tamil | ⏳ Planned |

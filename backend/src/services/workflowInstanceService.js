@@ -9,6 +9,7 @@ const { notifyStage, notifyUser, notifyAssignee } = require('./notificationServi
 const { listIdentities, findActingIdentity, findEditorIdentity } = require('./actingIdentityService');
 const { getEligibleApprovers, isUserEligibleApprover } = require('./stageApproverService');
 const { isParallel } = require('../utils/workflowAuthorization');
+const { stageApplies } = require('../utils/stageConditions');
 const { listVisibleUsers, listVisibleGroups } = require('./visibilityService');
 const { enterStage } = require('./workingHoursService');
 const { saveOpenEdits, forgetSessions } = require('./editSessionService');
@@ -232,6 +233,48 @@ async function getStageApprovals(tenantId, instanceId, stageOrder) {
   };
 }
 
+// The first stage after `order` that applies to the answers of `request`, and
+// the ones in between that do not. No stage: there is nothing left to approve.
+async function findNextStage(trx, tenantId, workflowTemplateId, request, order) {
+  const stages = await trx('workflow_stages')
+    .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId })
+    .where('stage_order', '>', order)
+    .orderBy('stage_order');
+  const position = stages.findIndex((stage) => stageApplies(stage, request));
+  return position === -1
+    ? { stage: null, skipped: stages }
+    : { stage: stages[position], skipped: stages.slice(0, position) };
+}
+
+async function findFirstStage(trx, tenantId, workflowTemplateId, request) {
+  const first = await findNextStage(trx, tenantId, workflowTemplateId, request, 0);
+  if (!first.stage) {
+    throw new AppError(
+      400,
+      first.skipped.length > 0
+        ? 'No approval stage applies to these answers. Ask an administrator to check the workflow.'
+        : 'The linked workflow template has no stages configured yet',
+    );
+  }
+  return first;
+}
+
+async function recordSkippedStages(trx, instance, skipped, actorId) {
+  for (const stage of skipped) {
+    await trx('stage_actions').insert({
+      tenant_id: instance.tenant_id,
+      workflow_instance_id: instance.id,
+      action_type: 'stage_skipped',
+      from_stage_order: stage.stage_order,
+      to_stage_order: null,
+      actor_id: actorId,
+      comment: stage.name,
+      // now() would be the same for everything in this transaction.
+      created_at: trx.raw('clock_timestamp()'),
+    });
+  }
+}
+
 async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages, formValues) {
   assertUuid(documentTypeId, 'documentTypeId');
   const documentType = await db('document_types').where({ tenant_id: tenantId, id: documentTypeId }).first();
@@ -272,12 +315,8 @@ async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages, 
       await trx('workflow_templates').where({ tenant_id: tenantId, id: workflowTemplateId }).forShare().first();
     }
 
-    const stage = await trx('workflow_stages')
-      .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: 1 })
-      .first();
-    if (!stage) {
-      throw new AppError(400, 'The linked workflow template has no stages configured yet');
-    }
+    const request = { form_fields: documentType.form_fields, form_values: answers };
+    const { stage, skipped } = await findFirstStage(trx, tenantId, workflowTemplateId, request);
 
     const [insertedInstance] = await trx('workflow_instances')
       .insert({
@@ -287,12 +326,13 @@ async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages, 
         form_fields: JSON.stringify(documentType.form_fields),
         form_values: JSON.stringify(answers),
         workflow_template_id: workflowTemplateId,
-        current_stage_order: 1,
+        current_stage_order: stage.stage_order,
         status: 'in_progress',
         created_by: userId,
         ...(await enterStage(tenantId, stage, trx)),
       })
       .returning('*');
+    await recordSkippedStages(trx, insertedInstance, skipped, userId);
 
     return { instance: insertedInstance, firstStage: stage };
   });
@@ -657,13 +697,13 @@ async function countConsensus(trx, instance, stage) {
 // Moves the instance to its next stage, or completes it after the last one.
 async function advanceInstance(trx, { instance, documentType }, actorId, comment, onBehalfOfId = null) {
   const tenantId = instance.tenant_id;
-  const nextStage = await trx('workflow_stages')
-    .where({
-      tenant_id: tenantId,
-      workflow_template_id: instance.workflow_template_id,
-      stage_order: instance.current_stage_order + 1,
-    })
-    .first();
+  const { stage: nextStage, skipped } = await findNextStage(
+    trx,
+    tenantId,
+    instance.workflow_template_id,
+    instance,
+    instance.current_stage_order,
+  );
 
   const updates = nextStage
     ? {
@@ -688,6 +728,7 @@ async function advanceInstance(trx, { instance, documentType }, actorId, comment
     on_behalf_of_id: onBehalfOfId,
     comment: comment || null,
   });
+  await recordSkippedStages(trx, instance, skipped, actorId);
 
   if (nextStage) {
     await notifyStage(
@@ -848,35 +889,25 @@ async function sendBackInstance(tenantId, userId, instanceId, comment, targetSta
       throw new AppError(403, 'You are not authorized to act on this instance right now');
     }
 
-    if (instance.current_stage_order <= 1) {
+    const earlierStages = (
+      await trx('workflow_stages')
+        .where({ tenant_id: tenantId, workflow_template_id: instance.workflow_template_id })
+        .where('stage_order', '<', instance.current_stage_order)
+        .orderBy('stage_order')
+    ).filter((earlier) => stageApplies(earlier, instance));
+    if (earlierStages.length === 0) {
       throw new AppError(400, 'Cannot send back from the first stage');
     }
 
-    let resolvedTargetStageOrder;
+    let targetStage = earlierStages.at(-1);
     if (targetStageOrder !== undefined && targetStageOrder !== null && targetStageOrder !== '') {
-      const orderNum = Number(targetStageOrder);
-      if (!Number.isInteger(orderNum) || orderNum < 1 || orderNum >= instance.current_stage_order) {
-        throw new AppError(
-          400,
-          `targetStageOrder must be an integer between 1 and ${instance.current_stage_order - 1}`,
-        );
+      targetStage = earlierStages.find((earlier) => earlier.stage_order === Number(targetStageOrder));
+      if (!targetStage) {
+        const orders = earlierStages.map((earlier) => earlier.stage_order).join(', ');
+        throw new AppError(400, `targetStageOrder must be an integer: a stage this document has passed (${orders})`);
       }
-      resolvedTargetStageOrder = orderNum;
-    } else {
-      resolvedTargetStageOrder = instance.current_stage_order - 1;
     }
-
-    const targetStage = await trx('workflow_stages')
-      .where({
-        tenant_id: tenantId,
-        workflow_template_id: instance.workflow_template_id,
-        stage_order: resolvedTargetStageOrder,
-      })
-      .first();
-
-    if (!targetStage) {
-      throw new AppError(400, `Target stage order ${resolvedTargetStageOrder} does not exist in this workflow`);
-    }
+    const resolvedTargetStageOrder = targetStage.stage_order;
 
     // Clear stage approvals for stages being sent back to and after
     await trx('instance_stage_approvals')
@@ -1006,12 +1037,10 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
     const workflowTemplateId = usedTemplate.source_template_id || usedTemplate.id;
     await trx('workflow_templates').where({ tenant_id: tenantId, id: workflowTemplateId }).forShare().first();
 
-    const stage1 = await trx('workflow_stages')
-      .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: 1 })
-      .first();
-
     const fields = current.documentType.form_fields;
     const answers = parseFormValues(fields, formValues === undefined ? answersStillAsked(fields, instance.form_values) : formValues);
+    const request = { form_fields: fields, form_values: answers };
+    const { stage, skipped } = await findFirstStage(trx, tenantId, workflowTemplateId, request);
 
     const [inserted] = await trx('workflow_instances')
       .insert({
@@ -1021,13 +1050,14 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
         form_fields: JSON.stringify(fields),
         form_values: JSON.stringify(answers),
         workflow_template_id: workflowTemplateId,
-        current_stage_order: 1,
+        current_stage_order: stage.stage_order,
         status: 'in_progress',
         created_by: userId,
         resubmitted_from_id: instance.id,
-        ...(await enterStage(tenantId, stage1, trx)),
+        ...(await enterStage(tenantId, stage, trx)),
       })
       .returning('*');
+    await recordSkippedStages(trx, inserted, skipped, userId);
 
     const lastVersion = await trx('instance_versions')
       .where({ tenant_id: tenantId, workflow_instance_id: instance.id })
@@ -1045,7 +1075,7 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
       });
     }
 
-    return { newInstance: inserted, documentType: current.documentType, firstStage: stage1 };
+    return { newInstance: inserted, documentType: current.documentType, firstStage: stage };
   });
 
   await notifyStage(tenantId, newInstance.id, 'assigned', firstStage, {

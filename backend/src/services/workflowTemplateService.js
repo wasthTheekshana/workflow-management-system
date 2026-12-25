@@ -1,6 +1,9 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
+const { canDecideRoute, parseConditions } = require('../utils/stageConditions');
+
+const MAX_STAGES = 50;
 
 async function createWorkflowTemplate(tenantId, name) {
   assertRequiredString(name, 'name');
@@ -23,7 +26,28 @@ async function getWorkflowTemplate(tenantId, workflowTemplateId) {
   const stages = await db('workflow_stages')
     .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId })
     .orderBy('stage_order', 'asc');
-  return { ...workflowTemplate, stages };
+  return { ...workflowTemplate, stages, questions: await listQuestions(tenantId, workflowTemplateId) };
+}
+
+// The questions conditions can use, of every form that follows the workflow.
+async function listQuestions(tenantId, workflowTemplateId) {
+  const documentTypes = await db('document_types')
+    .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId })
+    .orderBy('created_at')
+    .select('id', 'name', 'form_fields');
+  return documentTypes.flatMap((type) =>
+    type.form_fields
+      .filter(canDecideRoute)
+      .map(({ id, label, type: fieldType, options, currency }) => ({
+        id,
+        label,
+        type: fieldType,
+        options,
+        currency,
+        documentTypeId: type.id,
+        documentTypeName: type.name,
+      })),
+  );
 }
 
 const ALLOWED_ASSIGNEE_TYPES = ['user', 'role', 'group'];
@@ -123,6 +147,7 @@ function editTemplateStages(tenantId, workflowTemplateId, edit) {
         await trx('workflow_stages').insert(
           stages.map(({ id, ...stage }) => ({
             ...stage,
+            source_stage_id: id,
             workflow_template_id: frozen.id,
             allowed_actions: JSON.stringify(stage.allowed_actions),
           })),
@@ -133,86 +158,70 @@ function editTemplateStages(tenantId, workflowTemplateId, edit) {
         .update({ workflow_template_id: frozen.id });
     }
 
-    return edit(trx);
+    await trx('workflow_templates').where({ tenant_id: tenantId, id: template.id }).update({ updated_at: trx.fn.now() });
+    return edit(trx, template);
   });
 }
 
-async function addWorkflowStage(tenantId, workflowTemplateId, input) {
+function parseSlaHours(slaHours) {
+  if (slaHours === undefined || slaHours === null || slaHours === '') return null;
+  const hours = Number(slaHours);
+  if (!Number.isInteger(hours) || hours <= 0) {
+    throw new AppError(400, 'slaHours must be a positive integer');
+  }
+  return hours;
+}
+
+// Checks what an administrator filled in for a stage; returns its columns.
+async function parseStage(tenantId, input) {
+  const { name, assigneeType, assigneeUserId, assigneeRoleId, assigneeGroupId, assigneeGroupLevel } = input;
+  assertRequiredString(name, 'name');
+  const actions = await validateStageAssignment(tenantId, input);
+  return {
+    name,
+    assignee_type: assigneeType,
+    assignee_user_id: assigneeType === 'user' ? assigneeUserId : null,
+    assignee_role_id: assigneeType === 'role' ? assigneeRoleId : null,
+    assignee_group_id: assigneeType === 'group' ? assigneeGroupId : null,
+    // An empty level means everyone in the group.
+    assignee_group_level: assigneeType === 'group' && assigneeGroupLevel ? Number(assigneeGroupLevel) : null,
+    allowed_actions: JSON.stringify(actions),
+    sla_hours: parseSlaHours(input.slaHours),
+    consensus_type: parseConsensusType(input.consensusType),
+    escalation_user_id: await parseEscalationUser(tenantId, input.escalationUserId),
+  };
+}
+
+async function assertIsLiveWorkflow(tenantId, workflowTemplateId) {
   assertUuid(workflowTemplateId, 'workflowTemplateId');
-  const workflowTemplate = await db('workflow_templates')
+  const template = await db('workflow_templates')
     .where({ tenant_id: tenantId, id: workflowTemplateId, source_template_id: null })
-    .first();
-  if (!workflowTemplate) {
+    .first('id');
+  if (!template) {
     throw new AppError(404, 'Workflow template not found');
   }
+}
 
-  const {
-    stageOrder,
-    name,
-    assigneeType,
-    assigneeUserId,
-    assigneeRoleId,
-    assigneeGroupId,
-    assigneeGroupLevel,
-    allowedActions,
-    slaHours,
-    consensusType,
-    escalationUserId,
-  } = input;
-
-  const validConsensusType = parseConsensusType(consensusType);
-  const validEscalationUserId = await parseEscalationUser(tenantId, escalationUserId);
-
+function assertStageOrder(stageOrder) {
   if (!Number.isInteger(stageOrder) || stageOrder < 1) {
     throw new AppError(400, 'stageOrder must be a positive integer');
   }
-  assertRequiredString(name, 'name');
-  const actions = await validateStageAssignment(tenantId, {
-    assigneeType,
-    assigneeUserId,
-    assigneeRoleId,
-    assigneeGroupId,
-    assigneeGroupLevel,
-    allowedActions,
-  });
+}
 
-  let parsedSlaHours = null;
-  if (slaHours !== undefined && slaHours !== null && slaHours !== '') {
-    const num = Number(slaHours);
-    if (!Number.isInteger(num) || num <= 0) {
-      throw new AppError(400, 'slaHours must be a positive integer');
-    }
-    parsedSlaHours = num;
-  }
+async function addWorkflowStage(tenantId, workflowTemplateId, input) {
+  await assertIsLiveWorkflow(tenantId, workflowTemplateId);
+  const { stageOrder } = input;
+  assertStageOrder(stageOrder);
+  const columns = await parseStage(tenantId, input);
 
-  const existingStage = await db('workflow_stages')
-    .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: stageOrder })
-    .first();
-  if (existingStage) {
+  const position = { tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: stageOrder };
+  if (await db('workflow_stages').where(position).first('id')) {
     throw new AppError(400, `stageOrder ${stageOrder} already exists on this workflow template`);
   }
 
-  const [stage] = await editTemplateStages(tenantId, workflowTemplateId, (trx) => trx('workflow_stages')
-    .insert({
-      tenant_id: tenantId,
-      workflow_template_id: workflowTemplateId,
-      stage_order: stageOrder,
-      name,
-      assignee_type: assigneeType,
-      assignee_user_id: assigneeType === 'user' ? assigneeUserId : null,
-      assignee_role_id: assigneeType === 'role' ? assigneeRoleId : null,
-      assignee_group_id: assigneeType === 'group' ? assigneeGroupId : null,
-      assignee_group_level:
-        assigneeType === 'group' && assigneeGroupLevel !== undefined && assigneeGroupLevel !== null && assigneeGroupLevel !== ''
-          ? Number(assigneeGroupLevel)
-          : null,
-      allowed_actions: JSON.stringify(actions),
-      sla_hours: parsedSlaHours,
-      consensus_type: validConsensusType,
-      escalation_user_id: validEscalationUserId,
-    })
-    .returning('*'));
-
+  const [stage] = await editTemplateStages(tenantId, workflowTemplateId, (trx) =>
+    trx('workflow_stages').insert({ ...position, ...columns }).returning('*'),
+  );
   return stage;
 }
 
@@ -220,78 +229,65 @@ async function addWorkflowStage(tenantId, workflowTemplateId, input) {
 // started with (see editTemplateStages); to move one of those to a different
 // person, an admin reassigns it from All Instances.
 async function updateWorkflowStage(tenantId, workflowTemplateId, stageOrder, input) {
-  assertUuid(workflowTemplateId, 'workflowTemplateId');
-  if (!Number.isInteger(stageOrder) || stageOrder < 1) {
-    throw new AppError(400, 'stageOrder must be a positive integer');
-  }
-
-  const existingStage = await db('workflow_stages')
-    .join('workflow_templates', 'workflow_templates.id', 'workflow_stages.workflow_template_id')
-    .where({
-      'workflow_stages.tenant_id': tenantId,
-      'workflow_stages.workflow_template_id': workflowTemplateId,
-      'workflow_stages.stage_order': stageOrder,
-      'workflow_templates.source_template_id': null,
-    })
-    .first('workflow_stages.id');
-  if (!existingStage) {
+  await assertIsLiveWorkflow(tenantId, workflowTemplateId);
+  assertStageOrder(stageOrder);
+  const position = { tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: stageOrder };
+  if (!(await db('workflow_stages').where(position).first('id'))) {
     throw new AppError(404, 'Stage not found');
   }
 
-  const {
-    name,
-    assigneeType,
-    assigneeUserId,
-    assigneeRoleId,
-    assigneeGroupId,
-    assigneeGroupLevel,
-    allowedActions,
-    slaHours,
-    consensusType,
-    escalationUserId,
-  } = input;
-  assertRequiredString(name, 'name');
-  const actions = await validateStageAssignment(tenantId, {
-    assigneeType,
-    assigneeUserId,
-    assigneeRoleId,
-    assigneeGroupId,
-    assigneeGroupLevel,
-    allowedActions,
-  });
+  const columns = await parseStage(tenantId, input);
+  const [stage] = await editTemplateStages(tenantId, workflowTemplateId, (trx) =>
+    trx('workflow_stages').where(position).update(columns).returning('*'),
+  );
+  return stage;
+}
 
-  const validConsensusType = parseConsensusType(consensusType);
-  const validEscalationUserId = await parseEscalationUser(tenantId, escalationUserId);
+// Names the stage in the message: the administrator saves many at once.
+async function parseStageOfList(tenantId, stage, index, questions) {
+  try {
+    return { ...(await parseStage(tenantId, stage)), conditions: parseConditions(stage.conditions, questions) };
+  } catch (err) {
+    if (!err.isAppError) throw err;
+    const name = typeof stage.name === 'string' && stage.name.trim();
+    throw new AppError(err.statusCode, `Stage ${index + 1}${name ? ` (${name})` : ''}: ${err.message}`);
+  }
+}
 
-  let parsedSlaHours = null;
-  if (slaHours !== undefined && slaHours !== null && slaHours !== '') {
-    const num = Number(slaHours);
-    if (!Number.isInteger(num) || num <= 0) {
-      throw new AppError(400, 'slaHours must be a positive integer');
-    }
-    parsedSlaHours = num;
+// Saves the whole list in its order. A stage that comes with its id stays the
+// same stage, whatever changed about it; stages that are left out are removed.
+async function saveWorkflowStages(tenantId, workflowTemplateId, { stages, expectedUpdatedAt }) {
+  await assertIsLiveWorkflow(tenantId, workflowTemplateId);
+  if (!Array.isArray(stages) || stages.length === 0 || stages.length > MAX_STAGES) {
+    throw new AppError(400, `A workflow needs between 1 and ${MAX_STAGES} stages`);
+  }
+  const questions = await listQuestions(tenantId, workflowTemplateId);
+  const rows = [];
+  for (const [index, stage] of stages.entries()) {
+    rows.push({ id: stage?.id, columns: await parseStageOfList(tenantId, stage || {}, index, questions) });
   }
 
-  const [stage] = await editTemplateStages(tenantId, workflowTemplateId, (trx) => trx('workflow_stages')
-    .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: stageOrder })
-    .update({
-      name,
-      assignee_type: assigneeType,
-      assignee_user_id: assigneeType === 'user' ? assigneeUserId : null,
-      assignee_role_id: assigneeType === 'role' ? assigneeRoleId : null,
-      assignee_group_id: assigneeType === 'group' ? assigneeGroupId : null,
-      assignee_group_level:
-        assigneeType === 'group' && assigneeGroupLevel !== undefined && assigneeGroupLevel !== null && assigneeGroupLevel !== ''
-          ? Number(assigneeGroupLevel)
-          : null,
-      allowed_actions: JSON.stringify(actions),
-      sla_hours: parsedSlaHours,
-      consensus_type: validConsensusType,
-      escalation_user_id: validEscalationUserId,
-    })
-    .returning('*'));
-
-  return stage;
+  await editTemplateStages(tenantId, workflowTemplateId, async (trx, template) => {
+    if (expectedUpdatedAt && new Date(expectedUpdatedAt).getTime() !== template.updated_at.getTime()) {
+      throw new AppError(409, 'Someone else changed this workflow since you opened it. Open it again to see the changes.');
+    }
+    const mine = () => trx('workflow_stages').where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId });
+    const existing = new Set((await mine().select('id')).map((row) => row.id));
+    const kept = rows.filter((row) => existing.delete(row.id));
+    await mine().whereIn('id', [...existing]).del();
+    // Out of the way first: no two stages may have the same order, not even
+    // while they change places.
+    await mine().update({ stage_order: trx.raw('-stage_order') });
+    for (const [index, row] of rows.entries()) {
+      const columns = { ...row.columns, stage_order: index + 1 };
+      if (kept.includes(row)) {
+        await mine().where({ id: row.id }).update(columns);
+      } else {
+        await trx('workflow_stages').insert({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, ...columns });
+      }
+    }
+  });
+  return getWorkflowTemplate(tenantId, workflowTemplateId);
 }
 
 module.exports = {
@@ -300,4 +296,5 @@ module.exports = {
   getWorkflowTemplate,
   addWorkflowStage,
   updateWorkflowStage,
+  saveWorkflowStages,
 };

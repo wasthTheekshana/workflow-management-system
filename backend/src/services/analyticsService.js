@@ -23,8 +23,17 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
     .whereNotNull('source_template_id')
     .select('id', 'source_template_id');
   const sourceOfCopy = new Map(copies.map((c) => [c.id, c.source_template_id]));
-  const toLiveTemplate = (row) => ({
+  // A stage can have moved since, so a copied stage names the one it was.
+  const allStages = await db('workflow_stages').where({ tenant_id: tenantId }).orderBy('stage_order', 'asc');
+  const stageAt = new Map(
+    allStages.map((stage) => [
+      `${stage.workflow_template_id}_${stage.stage_order}`,
+      sourceOfCopy.has(stage.workflow_template_id) ? stage.source_stage_id : stage.id,
+    ]),
+  );
+  const toLiveTemplate = (row, stageOrder) => ({
     ...row,
+    live_stage_id: stageAt.get(`${row.workflow_template_id}_${stageOrder}`),
     workflow_template_id: sourceOfCopy.get(row.workflow_template_id) || row.workflow_template_id,
   });
   const templateFamily = [
@@ -47,7 +56,7 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
     instancesQuery = instancesQuery.where('workflow_instances.created_at', '<=', new Date(endDate));
   }
 
-  const instances = (await instancesQuery.select('*')).map(toLiveTemplate);
+  const instances = (await instancesQuery.select('*')).map((row) => toLiveTemplate(row, row.current_stage_order));
 
   // Query workflow templates
   let templatesQuery = db('workflow_templates').where({ tenant_id: tenantId, source_template_id: null });
@@ -58,13 +67,11 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
   const templateMap = new Map(templates.map((t) => [t.id, t.name]));
 
   // Query workflow stages
-  let stagesQuery = db('workflow_stages')
-    .where('workflow_stages.tenant_id', tenantId)
-    .orderBy('stage_order', 'asc');
-  if (workflowTemplateId) {
-    stagesQuery = stagesQuery.where('workflow_stages.workflow_template_id', workflowTemplateId);
-  }
-  const stages = (await stagesQuery.select('*')).filter((stage) => !sourceOfCopy.has(stage.workflow_template_id));
+  const stages = allStages.filter(
+    (stage) =>
+      !sourceOfCopy.has(stage.workflow_template_id) &&
+      (!workflowTemplateId || stage.workflow_template_id === workflowTemplateId),
+  );
 
   // Query stage actions for turnaround time calculation
   let actionsQuery = db('stage_actions')
@@ -86,7 +93,7 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
     'stage_actions.*',
     'workflow_instances.workflow_template_id',
     'workflow_instances.created_at as instance_created_at'
-  ).orderBy('stage_actions.created_at', 'asc')).map(toLiveTemplate);
+  ).orderBy('stage_actions.created_at', 'asc')).map((row) => toLiveTemplate(row, row.from_stage_order));
 
   // Pre-fetch all actions per instance to compute stage dwell times accurately
   const instanceActionsMap = new Map();
@@ -112,7 +119,7 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
   // Cycle time for completed instances
   const cycleTimesHours = completedInstances.map((i) => {
     const start = new Date(i.created_at).getTime();
-    const end = new Date(i.updated_at).getTime();
+    const end = new Date(i.finished_at || i.updated_at).getTime();
     return Math.max(0, (end - start) / (1000 * 60 * 60));
   });
 
@@ -147,13 +154,13 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
       : 0;
 
   // --- Calculate Stage Durations from Transition Actions ---
-  // Map key: `${workflow_template_id}_${stage_order}`
+  // Map key: the id of the live stage
   const stageDurationsMap = new Map();
   for (const [instanceId, actions] of instanceActionsMap.entries()) {
     let lastTimestamp = null;
     for (let idx = 0; idx < actions.length; idx++) {
       const act = actions[idx];
-      const stageKey = `${act.workflow_template_id}_${act.from_stage_order}`;
+      const stageKey = act.live_stage_id;
       const actTime = new Date(act.created_at);
 
       // If it's the first action on the instance, stage 1 began at instance.created_at
@@ -171,14 +178,11 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
 
   // --- Compile Stage Metrics & Bottlenecks ---
   const stageMetrics = stages.map((stage) => {
-    const stageKey = `${stage.workflow_template_id}_${stage.stage_order}`;
     const stageTemplateName = templateMap.get(stage.workflow_template_id) || 'Unnamed Workflow';
 
     // Active queue at this stage
     const activeAtStage = instances.filter(
-      (i) => i.status === 'in_progress' &&
-        i.workflow_template_id === stage.workflow_template_id &&
-        i.current_stage_order === stage.stage_order
+      (i) => i.status === 'in_progress' && i.live_stage_id === stage.id
     );
     const activeQueueCount = activeAtStage.length;
 
@@ -198,7 +202,7 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
         : 0;
 
     // Historical completed transitions and duration
-    const historicalDurations = stageDurationsMap.get(stageKey) || [];
+    const historicalDurations = stageDurationsMap.get(stage.id) || [];
     const completedTransitionsCount = historicalDurations.length;
     const avgTurnaroundHours =
       historicalDurations.length > 0
@@ -268,7 +272,7 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
 
     const tmplCycleTimes = tmplCompleted.map((i) => {
       const start = new Date(i.created_at).getTime();
-      const end = new Date(i.updated_at).getTime();
+      const end = new Date(i.finished_at || i.updated_at).getTime();
       return Math.max(0, (end - start) / (1000 * 60 * 60));
     });
 

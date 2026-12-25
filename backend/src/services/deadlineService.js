@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const { getInstanceDetail } = require('./workflowInstanceService');
 const { listActiveDelegates } = require('./actingIdentityService');
+const { formatTicket } = require('../utils/ticket');
 const { getWorkingHours } = require('./workingHoursService');
 const { notifyWaiting, notifyUser, formatMoment } = require('./notificationService');
 
@@ -15,11 +16,6 @@ function needingNotice(conn) {
   return conn('workflow_instances')
     .where({ status: 'in_progress' })
     .whereRaw(`((${NEEDS_REMINDER}) OR (${NEEDS_OVERDUE_NOTICE}))`);
-}
-
-function inHours(milliseconds) {
-  const hours = Math.max(1, Math.round(milliseconds / (3600 * 1000)));
-  return hours === 1 ? '1 hour' : `${hours} hours`;
 }
 
 // The person chosen on the stage, unless they are away or are themselves the
@@ -47,10 +43,11 @@ function sendNotice({ id, tenant_id: tenantId }) {
     const context = {
       documentTypeName: documentType.name,
       stageName: stage.name,
-      ticket: `WF-${String(instance.ticket_number).padStart(6, '0')}`,
+      ticket: formatTicket(instance),
       // Hours left would include nights and days off, so companies with
       // working hours are given the date.
-      due: hasWorkingHours ? `on ${formatMoment(due.stage_due_at, timeZone)} (${timeZone})` : `in about ${inHours(timeLeft)}`,
+      due: hasWorkingHours ? `${formatMoment(due.stage_due_at, timeZone)} (${timeZone})` : null,
+      hoursLeft: Math.max(1, Math.round(timeLeft / (3600 * 1000))),
     };
     const markSent = (column) =>
       trx('workflow_instances').where({ tenant_id: tenantId, id }).update({ [column]: trx.ref('stage_due_at') });

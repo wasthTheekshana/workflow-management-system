@@ -1,6 +1,7 @@
 import { useEffect, useId, useRef, useState } from 'react';
 import { VisibleUser } from '../api/users';
 import { VisibleGroup } from '../api/groups';
+import { t } from '../i18n';
 import { useWorkingHours } from '../api/workingHours';
 import { describeInWorkingDays } from '../utils/workingHours';
 import { Button, Field, Input, Select } from './ui';
@@ -11,11 +12,10 @@ export interface StageRow {
   assigneeId: string;
   assigneeGroupLevel?: number | null;
   slaHours?: number | null;
+  requireSignature?: boolean;
 }
 
 export function emptyStageRow(): StageRow {
-  return { name: '', assigneeType: 'user', assigneeId: '' };
-  return { name: '', assigneeType: 'user', assigneeId: '', assigneeGroupLevel: null };
   return { name: '', assigneeType: 'user', assigneeId: '', assigneeGroupLevel: null, slaHours: null };
 }
 
@@ -71,7 +71,7 @@ export function StageBuilder({
       if (lowest === null) return;
       revealInvalid.current = lowest;
       setOpenIndex(lowest);
-      setRevealTick((t) => t + 1);
+      setRevealTick((tick) => tick + 1);
     }, 0);
   }
 
@@ -106,18 +106,18 @@ export function StageBuilder({
   }
 
   function assigneeSummary(row: StageRow): string {
-    if (!row.assigneeId) return 'No approver selected';
+    if (!row.assigneeId) return t('No approver selected');
     if (row.assigneeType === 'user') {
       const u = visibleUsers?.find((x) => x.id === row.assigneeId);
-      return u ? u.full_name || u.email : 'Selected person';
+      return u ? u.full_name || u.email : t('Selected person');
     }
     const g = visibleGroups?.find((x) => x.id === row.assigneeId);
-    return g ? g.name : 'Selected group';
+    return g ? g.name : t('Selected group');
   }
 
   return (
     <div className="space-y-3">
-      <p className="font-medium text-ink">Build the approval steps</p>
+      <p className="font-medium text-ink">{t('Build the approval steps')}</p>
       {stageRows.map((row, index) => {
         const open = openIndex === index;
         const missing = !row.assigneeId;
@@ -130,7 +130,7 @@ export function StageBuilder({
           >
             <div className="flex flex-wrap items-center justify-between gap-2">
               <div className="min-w-0">
-                <p className="break-words font-medium text-ink">{row.name.trim() || `Stage ${index + 1}`}</p>
+                <p className="break-words font-medium text-ink">{row.name.trim() || t('Stage {number}', { number: index + 1 })}</p>
                 <p className={`break-words text-sm sm:hidden ${missing ? 'text-status-overdue' : 'text-muted'}`}>
                   {assigneeSummary(row)}
                 </p>
@@ -144,18 +144,18 @@ export function StageBuilder({
                   aria-controls={`${uid}-stage-${index}-controls`}
                   onClick={() => setOpenIndex(open ? null : index)}
                 >
-                  {open ? 'Done' : 'Edit'}
+                  {open ? t('Done') : t('Edit')}
                 </Button>
                 {stageRows.length > 1 && (
                   <Button type="button" variant="danger-ghost" onClick={() => handleRemove(index)}>
-                    Remove stage
+                    {t('Remove stage')}
                   </Button>
                 )}
               </div>
             </div>
 
             <div id={`${uid}-stage-${index}-controls`} className={`mt-3 ${open ? 'block' : 'hidden sm:block'}`}>
-              <Field label={`Stage ${index + 1} name`}>
+              <Field label={t('Stage {number} name', { number: index + 1 })}>
                 <Input
                   type="text"
                   required
@@ -171,7 +171,7 @@ export function StageBuilder({
                     checked={row.assigneeType === 'user'}
                     onChange={() => onUpdateRow(index, { assigneeType: 'user', assigneeId: '', assigneeGroupLevel: null })}
                   />
-                  Person
+                  {t('Person')}
                 </label>
                 <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
                   <input
@@ -180,12 +180,12 @@ export function StageBuilder({
                     checked={row.assigneeType === 'group'}
                     onChange={() => onUpdateRow(index, { assigneeType: 'group', assigneeId: '', assigneeGroupLevel: null })}
                   />
-                  Group
+                  {t('Group')}
                 </label>
               </div>
-              <Field label={row.assigneeType === 'user' ? 'Person' : 'Group'}>
+              <Field label={row.assigneeType === 'user' ? t('Person') : t('Group')}>
                 <Select required value={row.assigneeId} onChange={(e) => onUpdateRow(index, { assigneeId: e.target.value })}>
-                  <option value="">{row.assigneeType === 'user' ? 'Select a person' : 'Select a group'}</option>
+                  <option value="">{row.assigneeType === 'user' ? t('Select a person') : t('Select a group')}</option>
                   {row.assigneeType === 'user'
                     ? visibleUsers?.map((u) => (
                         <option key={u.id} value={u.id}>
@@ -200,7 +200,7 @@ export function StageBuilder({
                 </Select>
               </Field>
               {row.assigneeType === 'group' && (
-                <Field label="Group level">
+                <Field label={t('Group level')}>
                   <Select
                     value={row.assigneeGroupLevel ?? ''}
                     onChange={(e) =>
@@ -209,20 +209,20 @@ export function StageBuilder({
                       })
                     }
                   >
-                    <option value="">Any Level</option>
-                    <option value={1}>Level 1 (Junior / Staff)</option>
-                    <option value={2}>Level 2 (Senior / Reviewer)</option>
-                    <option value={3}>Level 3 (Lead / Manager)</option>
-                    <option value={4}>Level 4 (Director / Head)</option>
-                    <option value={5}>Level 5 (Executive)</option>
+                    <option value="">{t('Any Level')}</option>
+                    <option value={1}>{t('Level 1 (Junior / Staff)')}</option>
+                    <option value={2}>{t('Level 2 (Senior / Reviewer)')}</option>
+                    <option value={3}>{t('Level 3 (Lead / Manager)')}</option>
+                    <option value={4}>{t('Level 4 (Director / Head)')}</option>
+                    <option value={5}>{t('Level 5 (Executive)')}</option>
                   </Select>
                 </Field>
               )}
               <Field
-                label="SLA Target in Hours (optional)"
+                label={t('SLA Target in Hours (optional)')}
                 hint={
                   workingHours?.enabled && row.slaHours
-                    ? `Only working hours count, so this is ${describeInWorkingDays(row.slaHours, workingHours.days)}.`
+                    ? t('Only working hours count, so this is {days}.', { days: describeInWorkingDays(row.slaHours, workingHours.days) })
                     : undefined
                 }
               >
@@ -238,12 +238,20 @@ export function StageBuilder({
                   placeholder="e.g. 24"
                 />
               </Field>
+              <label className="flex min-h-11 items-center gap-2 sm:min-h-8">
+                <input
+                  type="checkbox"
+                  checked={row.requireSignature ?? false}
+                  onChange={(e) => onUpdateRow(index, { requireSignature: e.target.checked })}
+                />
+                {t('Must sign to approve')}
+              </label>
             </div>
           </div>
         );
       })}
       <Button type="button" variant="secondary" onClick={handleAdd}>
-        + Add stage
+        {t('+ Add stage')}
       </Button>
     </div>
   );

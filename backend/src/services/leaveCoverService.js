@@ -98,10 +98,10 @@ async function createCover(tenantId, actor, { userId, delegateId, startsAt, ends
 
     const leavesOf = (id) => overlapping(trx('leave_covers').where({ tenant_id: tenantId, user_id: id }), start, end).first();
     if (await leavesOf(userId)) {
-      throw new AppError(409, `${displayName(away)} already has leave in this period. End it first to change it.`);
+      throw new AppError(409, '{name} already has leave in this period. End it first to change it.', { name: displayName(away) });
     }
     if (await leavesOf(delegateId)) {
-      throw new AppError(409, `${displayName(delegate)} is also on leave in this period. Choose someone else.`);
+      throw new AppError(409, '{name} is also on leave in this period. Choose someone else.', { name: displayName(delegate) });
     }
 
     const [cover] = await trx('leave_covers')

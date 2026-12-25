@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
+const { isLanguage } = require('../i18n');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
 const { releaseWorkOfDeactivatedUser } = require('./workflowInstanceService');
 
@@ -18,7 +19,7 @@ async function createUser(tenantId, { email, password, fullName, isAdmin }) {
   }
   assertRequiredString(password, 'password');
   if (password.length < MIN_PASSWORD_LENGTH) {
-    throw new AppError(400, `password must be at least ${MIN_PASSWORD_LENGTH} characters`);
+    throw new AppError(400, 'The password must have at least {limit} characters', { limit: MIN_PASSWORD_LENGTH });
   }
 
   const passwordHash = await bcrypt.hash(password, 10);
@@ -63,12 +64,22 @@ async function setUserActive(tenantId, adminId, userId, isActive) {
   return { ...user, blockedInstanceCount };
 }
 
-async function updateOwnProfile(tenantId, userId, { fullName, newPassword }) {
-  if (fullName === undefined && newPassword === undefined) {
-    throw new AppError(400, 'fullName or newPassword is required');
+async function getOwnProfile(tenantId, userId) {
+  const user = await db('users').where({ tenant_id: tenantId, id: userId }).first('email', 'full_name', 'language');
+  return { email: user.email, fullName: user.full_name, language: user.language };
+}
+
+async function updateOwnProfile(tenantId, userId, { fullName, newPassword, language }) {
+  if (fullName === undefined && newPassword === undefined && language === undefined) {
+    throw new AppError(400, 'fullName, newPassword or language is required');
   }
 
   const updates = {};
+
+  if (language !== undefined) {
+    if (!isLanguage(language)) throw new AppError(400, 'language must be one of: en, si, ta');
+    updates.language = language;
+  }
 
   if (fullName !== undefined) {
     assertRequiredString(fullName, 'fullName');
@@ -77,7 +88,7 @@ async function updateOwnProfile(tenantId, userId, { fullName, newPassword }) {
 
   if (newPassword !== undefined) {
     if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
-      throw new AppError(400, `newPassword must be at least ${MIN_PASSWORD_LENGTH} characters`);
+      throw new AppError(400, 'The password must have at least {limit} characters', { limit: MIN_PASSWORD_LENGTH });
     }
     updates.password_hash = await bcrypt.hash(newPassword, 10);
     // Invalidate any outstanding, unused password reset tokens for this user
@@ -92,4 +103,4 @@ async function updateOwnProfile(tenantId, userId, { fullName, newPassword }) {
   return user;
 }
 
-module.exports = { listUsers, createUser, setUserActive, updateOwnProfile, MIN_PASSWORD_LENGTH };
+module.exports = { getOwnProfile, listUsers, createUser, setUserActive, updateOwnProfile, MIN_PASSWORD_LENGTH };

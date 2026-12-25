@@ -1,3 +1,5 @@
+import { locale, NUMBER_LOCALE, t } from '../i18n';
+
 export type FormFieldType = 'text' | 'long_text' | 'number' | 'amount' | 'date' | 'choice' | 'yes_no';
 
 export interface FormField {
@@ -28,16 +30,16 @@ interface Answer {
 
 export function readAnswer(field: FormField, typed = ''): Answer {
   const text = typed.trim();
-  const missing: Answer = field.required ? { problem: 'This needs an answer' } : {};
+  const missing: Answer = field.required ? { problem: t('This needs an answer') } : {};
   if (!text) return missing;
 
   switch (field.type) {
     case 'number':
     case 'amount': {
-      if (!NUMBER.test(text)) return { problem: 'Enter a number, such as 1500.50' };
+      if (!NUMBER.test(text)) return { problem: t('Enter a number, such as 1500.50') };
       const value = Number(text.replace(/,/g, ''));
-      if (field.type === 'amount' && value < 0) return { problem: 'An amount cannot be below zero' };
-      if (field.type === 'amount' && Math.round(value * 100) / 100 !== value) return { problem: 'Use at most two decimals' };
+      if (field.type === 'amount' && value < 0) return { problem: t('An amount cannot be below zero') };
+      if (field.type === 'amount' && Math.round(value * 100) / 100 !== value) return { problem: t('Use at most two decimals') };
       return { value };
     }
     case 'choice':
@@ -75,15 +77,15 @@ export function draftFrom(fields: FormField[], asked: FormField[], values: FormV
 export function formatAnswer(field: FormField, value: FormValue): string {
   switch (field.type) {
     case 'amount': {
-      const amount = Number(value).toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+      const amount = Number(value).toLocaleString(NUMBER_LOCALE, { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       return field.currency ? `${field.currency} ${amount}` : amount;
     }
     case 'number':
-      return Number(value).toLocaleString(undefined, { maximumFractionDigits: 20 });
+      return Number(value).toLocaleString(NUMBER_LOCALE, { maximumFractionDigits: 20 });
     case 'date':
-      return new Date(`${value}T00:00:00`).toLocaleDateString(undefined, { dateStyle: 'medium' });
+      return new Date(`${value}T00:00:00`).toLocaleDateString(locale(), { dateStyle: 'medium' });
     case 'yes_no':
-      return value ? 'Yes' : 'No';
+      return value ? t('Yes') : t('No');
     default:
       return String(value);
   }
@@ -99,5 +101,5 @@ export function summarizeAnswers(fields: FormField[], values: FormValues): strin
 }
 
 export function countQuestions(fields: FormField[]): string {
-  return fields.length === 1 ? '1 question' : `${fields.length} questions`;
+  return fields.length === 1 ? '1 question' : t('{count} questions', { count: fields.length });
 }

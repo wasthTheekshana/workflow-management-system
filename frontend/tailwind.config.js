@@ -20,7 +20,7 @@ export default {
         },
       },
       fontFamily: {
-        sans: ['"Public Sans"', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
+        sans: ['"Public Sans"', '"Noto Sans Sinhala"', '"Noto Sans Tamil"', 'system-ui', '-apple-system', 'Segoe UI', 'sans-serif'],
       },
       borderRadius: { control: '6px', panel: '10px' },
       spacing: { safe: 'env(safe-area-inset-bottom)', 62: '15.5rem' },

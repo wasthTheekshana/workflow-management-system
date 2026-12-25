@@ -7,6 +7,7 @@ const {
   getWorkflowTemplate,
   addWorkflowStage,
   updateWorkflowStage,
+  saveWorkflowStages,
 } = require('../../services/workflowTemplateService');
 
 const router = express.Router();
@@ -44,6 +45,15 @@ router.post('/:id/stages', async (req, res, next) => {
   try {
     const stage = await addWorkflowStage(req.user.tenantId, req.params.id, req.body);
     res.status(201).json(stage);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.put('/:id/stages', async (req, res, next) => {
+  try {
+    const workflowTemplate = await saveWorkflowStages(req.user.tenantId, req.params.id, req.body);
+    res.status(200).json(workflowTemplate);
   } catch (err) {
     next(err);
   }

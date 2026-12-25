@@ -2,6 +2,7 @@ import { apiFetch, apiFetchBlob } from './client';
 import type { ContentFormat } from './templateFiles';
 import type { VisibleUser } from './users';
 import type { FormField, FormValues } from '../utils/form';
+import type { StageConditions } from '../utils/stageConditions';
 
 export interface WorkflowInstance {
   id: string;
@@ -20,6 +21,7 @@ export interface WorkflowInstance {
   is_overdue?: boolean;
   created_at: string;
   updated_at: string;
+  finished_at: string | null;
 }
 
 export interface StageInfo {
@@ -35,7 +37,12 @@ export interface StageInfo {
   allowed_actions: string[];
   sla_hours?: number | null;
   consensus_type?: 'single' | 'all' | 'any';
+  require_signature: boolean;
+  conditions?: StageConditions | null;
 }
+
+// `applies` is false when the answers of this request do not ask for the stage.
+export type RouteStage = StageInfo & { applies: boolean };
 
 export interface StageApprovalRecord {
   id: string;
@@ -69,15 +76,39 @@ export interface StageApprovalsSummary {
   eligibleApprovers: EligibleApproverStatus[];
 }
 
+export interface InstanceReference {
+  id: string;
+  ticket_number: number;
+}
+
+export interface InstanceSignature {
+  id: string;
+  stageOrder: number;
+  stageName: string;
+  signerName: string;
+  onBehalfOfName: string | null;
+  signedAt: string;
+  // True once the request was sent back past this stage.
+  isVoided: boolean;
+  image: string;
+}
+
 export interface InstanceWithStage extends WorkflowInstance {
   currentStage: StageInfo;
   // Null when the request is only a form, without a document.
   contentFormat: ContentFormat | null;
-  workflowStages?: StageInfo[];
+  workflowStages: RouteStage[];
   stageApprovals?: StageApprovalsSummary;
-  // The colleague on leave in whose name the user can act here.
+  // What the user can do here now, and the colleague on leave they would do it for.
+  canDecide: boolean;
+  canEdit: boolean;
+  canClaim: boolean;
   actingFor: VisibleUser | null;
+  // The rejected or cancelled request this one replaces, and the one that replaced it.
+  resubmittedFrom: InstanceReference | null;
+  resubmittedAs: InstanceReference | null;
   canAddFiles: boolean;
+  signatures: InstanceSignature[];
 }
 
 export interface TaskListItem extends WorkflowInstance {
@@ -139,6 +170,7 @@ export interface AdhocStageInput {
   assigneeId: string;
   assigneeGroupLevel?: number | null;
   slaHours?: number | null;
+  requireSignature?: boolean;
 }
 
 export function getMyTasks(): Promise<MyTasksResponse> {
@@ -214,10 +246,17 @@ export interface SeenState {
   expectedVersionNumber?: number;
 }
 
-export function forwardInstance(id: string, seen: SeenState, comment?: string): Promise<WorkflowInstance> {
+// `signature` is for stages that must be signed; without an image the saved
+// signature is used.
+export function forwardInstance(
+  id: string,
+  seen: SeenState,
+  comment?: string,
+  signature?: { password: string; image?: string },
+): Promise<WorkflowInstance> {
   return apiFetch(`/instances/${id}/forward`, {
     method: 'POST',
-    body: JSON.stringify({ comment, ...seen }),
+    body: JSON.stringify({ comment, ...seen, signature }),
   });
 }
 
@@ -248,6 +287,12 @@ export function cancelInstance(id: string, comment?: string): Promise<WorkflowIn
   return apiFetch(`/instances/${id}/cancel`, { method: 'POST', body: JSON.stringify({ comment }) });
 }
 
+// A PDF that says who approved the request, with their signatures.
+export function downloadCertificate(id: string): Promise<Blob> {
+  const { timeZone } = Intl.DateTimeFormat().resolvedOptions();
+  return apiFetchBlob(`/instances/${id}/certificate?timeZone=${encodeURIComponent(timeZone)}`);
+}
+
 export function getInstanceHistory(id: string): Promise<InstanceHistory> {
   return apiFetch(`/instances/${id}/history`);
 }
@@ -261,23 +306,16 @@ export interface AdminInstanceListItem extends WorkflowInstance {
   currentStage: StageInfo | null;
 }
 
-export function listAdminInstances(params?: {
-  status?: string;
-  documentTypeId?: string;
-  isOverdue?: boolean | string;
-}): Promise<AdminInstanceListItem[]> {
-  const searchParams = new URLSearchParams();
-  if (params?.status) searchParams.append('status', params.status);
-  if (params?.documentTypeId) searchParams.append('documentTypeId', params.documentTypeId);
-  if (params?.isOverdue !== undefined) searchParams.append('isOverdue', String(params.isOverdue));
-  const qs = searchParams.toString();
-  return apiFetch(`/admin/instances${qs ? `?${qs}` : ''}`);
-}
-
-export function reassignInstance(id: string, userId: string, comment?: string): Promise<WorkflowInstance> {
+// `fromUserId` names whom the person replaces, where several people decide.
+export function reassignInstance(
+  id: string,
+  userId: string,
+  comment?: string,
+  fromUserId?: string,
+): Promise<WorkflowInstance> {
   return apiFetch(`/admin/instances/${id}/reassign`, {
     method: 'POST',
-    body: JSON.stringify({ userId, comment }),
+    body: JSON.stringify({ userId, comment, fromUserId }),
   });
 }
 

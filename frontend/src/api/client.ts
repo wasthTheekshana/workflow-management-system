@@ -1,3 +1,5 @@
+import { currentLanguage, t } from '../i18n';
+
 const API_BASE_URL = import.meta.env.VITE_API_BASE_URL as string;
 export const TOKEN_STORAGE_KEY = 'workflow_engine_token';
 
@@ -24,6 +26,8 @@ function handleUnauthorized() {
 async function baseFetch(path: string, options: RequestInit = {}): Promise<Response> {
   const token = getToken();
   const headers = new Headers(options.headers);
+  // The server answers in this language.
+  headers.set('Accept-Language', currentLanguage());
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
   }
@@ -32,7 +36,7 @@ async function baseFetch(path: string, options: RequestInit = {}): Promise<Respo
 
   if (response.status === 401 && token) {
     handleUnauthorized();
-    throw new ApiError(401, 'Session expired');
+    throw new ApiError(401, t('Session expired'));
   }
 
   return response;
@@ -48,8 +52,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
   const response = await baseFetch(path, { ...options, headers });
 
   if (!response.ok) {
-    const body = await response.json().catch(() => ({ error: 'Request failed' }));
-    throw new ApiError(response.status, body.error || 'Request failed');
+    const body = await response.json().catch(() => ({ error: t('Request failed') }));
+    throw new ApiError(response.status, body.error || t('Request failed'));
   }
 
   if (response.status === 204) {
@@ -62,7 +66,8 @@ export async function apiFetch<T>(path: string, options: RequestInit = {}): Prom
 export async function apiFetchBlob(path: string): Promise<Blob> {
   const response = await baseFetch(path);
   if (!response.ok) {
-    throw new ApiError(response.status, 'Failed to download file');
+    const body = await response.json().catch(() => null);
+    throw new ApiError(response.status, body?.error || t('Failed to download file'));
   }
   return response.blob();
 }

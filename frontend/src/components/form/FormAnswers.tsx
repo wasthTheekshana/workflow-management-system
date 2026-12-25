@@ -1,4 +1,5 @@
 import { FormField, formatAnswer, FormValues } from '../../utils/form';
+import { t } from '../../i18n';
 
 export function FormAnswers({ fields, values }: { fields: FormField[]; values: FormValues }) {
   return (
@@ -9,7 +10,7 @@ export function FormAnswers({ fields, values }: { fields: FormField[]; values: F
           <div key={field.id} className={`min-w-0 ${field.type === 'long_text' ? 'sm:col-span-2' : ''}`}>
             <dt className="break-words text-sm text-muted">{field.label}</dt>
             <dd className={`whitespace-pre-wrap break-words ${value === undefined ? 'text-muted' : 'font-medium text-ink'}`}>
-              {value === undefined ? 'No answer' : formatAnswer(field, value)}
+              {value === undefined ? t('No answer') : formatAnswer(field, value)}
             </dd>
           </div>
         );

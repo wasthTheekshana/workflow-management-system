@@ -1,7 +1,8 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { listIdentities } = require('./actingIdentityService');
-const { getInstanceDetail, isUserEligibleApprover } = require('./workflowInstanceService');
+const { isUserEligibleApprover } = require('./stageApproverService');
+const { getInstanceDetail } = require('./workflowInstanceService');
 
 // Who takes part in an instance: admins, its submitter, anyone who has acted on
 // it, whoever it is claimed by or reassigned to, and the people the current
@@ -19,14 +20,14 @@ async function isParticipant(tenantId, instance, stage, userId, isAdmin) {
     return true;
   }
 
-  if (await isUserEligibleApprover(tenantId, stage, userId)) {
+  if (await isUserEligibleApprover(instance, stage, userId)) {
     return true;
   }
 
   // Covering for someone on leave opens their waiting work, not their archive.
   if (instance.status !== 'in_progress') return false;
   for (const coveredId of (await listIdentities(instance, userId)).slice(1)) {
-    if (instance.claimed_by === coveredId || (await isUserEligibleApprover(tenantId, stage, coveredId))) return true;
+    if (instance.claimed_by === coveredId || (await isUserEligibleApprover(instance, stage, coveredId))) return true;
   }
   return false;
 }

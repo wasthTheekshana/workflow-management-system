@@ -6,6 +6,7 @@ import { getTemplateEditConfig } from '../../api/documentEditing';
 import { DocumentPanel } from '../../components/DocumentPanel';
 import { ApiError } from '../../api/client';
 import { Button, buttonClass, EmptyState, InlineError, LinkButton, PageHeader, Panel, Spinner } from '../../components/ui';
+import { locale, t } from '../../i18n';
 
 export function TemplateFileDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -25,7 +26,7 @@ export function TemplateFileDetailPage() {
   const uploadMutation = useMutation({
     mutationFn: (file: File) => uploadTemplateFileVersion(id!, file),
     onSuccess: invalidate,
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Upload failed'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Upload failed')),
   });
 
   const saveContentMutation = useMutation({
@@ -34,7 +35,7 @@ export function TemplateFileDetailPage() {
       setError(null);
       invalidate();
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to save'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to save')),
   });
 
   function handleFileChange(event: ChangeEvent<HTMLInputElement>) {
@@ -46,7 +47,7 @@ export function TemplateFileDetailPage() {
   }
 
   if (isLoading) return <Spinner />;
-  if (!templateFile) return <InlineError>Template file could not be loaded. Refresh to try again.</InlineError>;
+  if (!templateFile) return <InlineError>{t('Template file could not be loaded. Refresh to try again.')}</InlineError>;
 
   const isRichText = templateFile.content_format === 'richtext';
   const latestVersion = templateFile.versions[0];
@@ -57,7 +58,7 @@ export function TemplateFileDetailPage() {
         title={templateFile.name}
         actions={
           <LinkButton to="/admin/template-files" variant="ghost">
-            Back to list
+            {t('Back to list')}
           </LinkButton>
         }
       />
@@ -72,7 +73,7 @@ export function TemplateFileDetailPage() {
                   uploadMutation.isPending ? 'pointer-events-none opacity-50' : ''
                 }`}
               >
-                Upload new version
+                {t('Upload new version')}
                 <input
                   type="file"
                   onChange={handleFileChange}
@@ -81,19 +82,19 @@ export function TemplateFileDetailPage() {
                 />
               </label>
               <Button type="button" variant="secondary" onClick={invalidate}>
-                Refresh status
+                {t('Refresh status')}
               </Button>
             </div>
           )}
 
-          <Panel title="Versions" padded={false}>
+          <Panel title={t('Versions')} padded={false}>
             {templateFile.versions.length === 0 ? (
-              <EmptyState title="No versions uploaded yet" />
+              <EmptyState title={t('No versions uploaded yet')} />
             ) : (
               <ul className="divide-y divide-rule">
                 {templateFile.versions.map((version) => (
                   <li key={version.id} className="break-words px-4 py-3">
-                    v{version.version_number} — uploaded {new Date(version.created_at).toLocaleString()}
+                    {t('v{number} — uploaded {date}', { number: version.version_number, date: new Date(version.created_at).toLocaleString(locale()) })}
                   </li>
                 ))}
               </ul>

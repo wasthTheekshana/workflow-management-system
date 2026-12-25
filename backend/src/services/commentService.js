@@ -74,7 +74,7 @@ async function addComment(tenantId, userId, isAdmin, instanceId, body) {
           recipientEmails.add(claimant.email);
         }
       } else {
-        const stageRecipients = await resolveStageRecipientEmails(tenantId, stage);
+        const stageRecipients = await resolveStageRecipientEmails(tenantId, stage, db, instance);
         stageRecipients.forEach((recipient) => recipientEmails.add(recipient.email));
       }
     }

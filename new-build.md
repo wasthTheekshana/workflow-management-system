@@ -8,6 +8,13 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 25 | Sinhala and Tamil | ✅ Done | 2026-12-25 |
+| 24 | Electronic signatures | ✅ Done | 2026-12-25 |
+| 23 | Approval certificate (PDF) | ✅ Done | 2026-12-25 |
+| 22 | Search, filters and Excel export | ✅ Done | 2026-12-25 |
+| 21 | Drag-and-drop workflow designer | ✅ Done | 2026-12-25 |
+| 20 | Routing by amount or answer | ✅ Done | 2026-12-25 |
+| 19 | Seven known problems fixed | ✅ Done | 2026-12-25 |
 | 18 | Request forms with custom fields | ✅ Done | 2026-12-25 |
 | 17 | People in one office no longer block each other | ✅ Done | 2026-12-25 |
 | 16 | Mobile-friendly redesign | ✅ Done | 2026-12-25 |
@@ -27,7 +34,92 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Items 1 to 17 are merged into `main`. Item 18 is on the branch `feat/request-forms`. Nothing is deployed yet.
+Items 1 to 18 are merged into `main`. Newer items are on a branch and not merged yet. Nothing is deployed yet.
+
+---
+
+## Build 12: Certificate, signatures and languages (2026-12-25)
+
+### 23. Approval certificate (PDF) ✅
+- **Before:** there was no paper to show that a request was approved.
+- **Now:** a completed request has a **Download certificate** button. The PDF shows the ticket number, who sent it, the answers, and each approval with the name, the time and the signature.
+- **Someone who approved for a colleague on leave** is shown as "on behalf of".
+- **In the language of the person who downloads it.** English, Sinhala and Tamil letters are all printed correctly.
+- **Limits:** there is no public page to check a certificate, and it is not sealed by a certificate authority.
+- **Where:** `certificateService.js`, `pdf.js`.
+
+### 24. Electronic signatures ✅
+- **Now:** a workflow stage can be set to **Must sign**. The approver draws a signature, or uses a photo of one, and types their password.
+- **A signature can be kept** in the profile, so it is not drawn each time.
+- **Send Back cancels** the signatures of the stages that have to be approved again. They stay visible, marked as no longer counting.
+- **Safety:** after 10 wrong passwords a person has to wait 15 minutes. Only real PNG pictures of a limited size are accepted.
+- **Where:** `signatureService.js`, `signatureImage.js`, `frontend/src/components/signature/`, migration `035`.
+
+### 25. Sinhala and Tamil ✅
+- **Now:** every page, message, notification, email and certificate is available in English, Sinhala and Tamil.
+- **Choosing:** on the sign-in page or in the account menu. The choice is saved for the person, so their emails and other devices use it too.
+- **What people type stays as typed.** Names of document types, stages, groups and questions are not translated.
+- **For developers:** write a new text as `t('English text')` and add it to `si.json` and `ta.json`. `npm run check:translations` in `frontend`, and the tests in `backend`, tell which ones are missing. A missing one is shown in English.
+- **Still to do:** a Sinhala speaker and a Tamil speaker should read the translations before customers see them.
+- **Where:** `backend/src/i18n/`, `frontend/src/i18n/`, migration `036`.
+
+### Before deploying
+- Back up the database. Migrations `032` to `036` run automatically when the API container starts.
+- Rebuild both images: `backend` has four new packages. Without Docker, run `npm install` in `backend`.
+
+---
+
+## Build 11: Search and Excel export (2026-12-25)
+
+### 22. Search, filters and Excel export ✅
+- **Before:** All requests was one long list, and people could only see their own tasks.
+- **Now:** **Find requests** lets everyone search the requests they may open, by ticket, name, stage or an answer in the form. Administrators have the same search over the whole company.
+- **Filters:** status, document type, who sent it, and dates. The list comes in pages, and the filters stay in the web address, so a search can be shared or bookmarked.
+- **Export to Excel** makes a real `.xlsx` file of what the filters show, with a column for each question of the form.
+- **Also fixed:** the average time to finish a document in Analytics was always 0.
+- **Where:** `instanceSearchService.js`, `xlsx.js`, `RequestsPage.tsx`, migration `034`.
+
+---
+
+## Build 10: Routing and the workflow designer (2026-12-25)
+
+### 20. Routing by amount or answer ✅
+- **Before:** every request went through every stage of its workflow.
+- **Now:** a stage can be needed **only for some answers**. Example: the Director approves only when Cost is more than LKR 100,000.
+- **Questions that can be used:** number, amount of money, choice from a list, and yes or no. A stage can have up to 10 conditions, and either all or at least one of them must be true.
+- **The request shows it:** a stage that is not needed is marked with the reason, and the activity list says it was skipped. Send Back offers only stages the request has passed.
+- **When in doubt, the stage stays.** If the question was left empty, or was changed or removed later, nobody's approval is skipped by accident.
+- **If no stage is needed at all,** the request cannot be sent and the person is told to ask an administrator.
+- **Running requests** keep the rules they started with. A resubmitted request follows its new answers.
+- **Where:** `stageConditions.js`, `workflowInstanceService.js`, `workflowTemplateService.js`, migration `033`.
+
+### 21. Drag-and-drop workflow designer ✅
+- **Before:** stages were a list. They could not be moved or removed, and the number of a stage was typed by hand.
+- **Now:** a workflow is drawn as a flow. Drag a Person, Role or Group block into it, drag stages to another place, and press a stage to change it. It works with a mouse, a finger and the keyboard.
+- **Nothing changes until Save workflow.** Undo changes goes back. If another administrator saved the same workflow meanwhile, the second one is told and nothing is overwritten.
+- **Analytics** follows a stage when it is moved.
+- **Where:** `frontend/src/components/workflow/`, `WorkflowTemplateDetailPage.tsx`, `analyticsService.js`.
+
+### Before deploying
+- Migration `033` runs automatically when the API container starts.
+
+---
+
+## Build 9: Known problems fixed (2026-12-25)
+
+### 19. Seven known problems fixed ✅
+| Before | Now |
+|---|---|
+| A rejected document could be resubmitted many times | Once only. The old and the new document link to each other |
+| Reassign did nothing where several people decide | The administrator chooses who is replaced, or adds one more approver. It counts only for that stage |
+| Administrators saw an Approve button that was refused | The server says what each person can do, so only buttons that work are shown |
+| My Tasks read every running document in the company | It reads only documents that concern you |
+| When the last person who had not approved left the group or role, the document got stuck | It moves on |
+| Forward lost text typed in the built-in editor | Forward, Send Back, Reject and Release save it first. If saving fails, nothing is sent and the text stays |
+| A Word editor open for more than 4 hours could not save | It can save for 7 days, as long as the person may still change the document |
+
+- **Also fixed:** only an active administrator can save changes to a template from the Word editor.
+- **Where:** `stageApproverService.js`, `workflowInstanceService.js`, `dashboardService.js`, `InstanceDetailPage.tsx`, `AdminInstancesPage.tsx`, migration `032`.
 
 ---
 
@@ -148,7 +240,7 @@ Items 1 to 17 are merged into `main`. Item 18 is on the branch `feat/request-for
 - **If the edits cannot be saved,** the action is refused with a clear message instead of losing them.
 - **Edits that arrive too late** (for example from an old tab) are never added. The audit log shows `late_edit_refused` and the person gets a notification. The refused text itself is not kept.
 - **On the page:** the buttons wait while typing is still being sent, and the editor switches to view-only after the decision.
-- **Behaviour to know:** if OnlyOffice is down while someone has a document open in the editor, that document cannot be approved until OnlyOffice is back (4 hours at most).
+- **Behaviour to know:** if OnlyOffice is down while someone has a document open in the editor, that document cannot be approved until OnlyOffice is back (7 days at most since item 19).
 - **Where:** `editSessionService.js`, `onlineEditService.js`, `documentServerClient.js`, migration `027`.
 
 ### 8. Online Word edits are really saved ✅
@@ -223,16 +315,8 @@ Items 1 to 17 are merged into `main`. Item 18 is on the branch `feat/request-for
 
 | Issue | Effect |
 |---|---|
-| Resubmit can be used more than once on the same document | Duplicate documents |
-| Reassign has no effect on "all must approve" / "any can approve" stages | The new person cannot approve |
-| Admins see an Approve button on those stages but the server refuses it | Confusing error |
-| My Tasks loads every running document in the company | Slows down as usage grows |
-| Removing the last person who has not approved from an "all must approve" group does not move the document on (seen in the code, not tested) | The document can get stuck |
-| Forward does not save typed text in documents written in the system; Save must be pressed first (seen in the code, not tested) | Unsaved text is not in the approved document |
-| An editor left open for more than 4 hours can no longer save | Edits typed after that are lost |
+| `npm audit` lists 8 older backend packages with security warnings | They should be updated in a separate change, with the full tests |
 
 ## Planned next ⏳
 
-| Development | Status |
-|---|---|
-| Conditional routing (for example, by amount) | ⏳ Planned |
+Nothing is agreed yet. Ideas: approve from email, files as answers in a form, single sign-on and two-step login, a setup page for a new company, a history of what administrators change, and an API with webhooks.

@@ -2,6 +2,7 @@ import { useLocation } from 'react-router-dom';
 import { NotificationCenter } from '../NotificationCenter';
 import { ProfileMenu } from './ProfileMenu';
 import { titleForPath } from './navConfig';
+import { t } from '../../i18n';
 
 export function TopBar({ onMenu }: { onMenu: () => void }) {
   const { pathname } = useLocation();
@@ -10,7 +11,7 @@ export function TopBar({ onMenu }: { onMenu: () => void }) {
       <button
         type="button"
         onClick={onMenu}
-        aria-label="Open navigation"
+        aria-label={t('Open navigation')}
         className="-ml-2 flex h-11 w-11 items-center justify-center rounded-control hover:bg-canvas lg:hidden"
       >
         <svg width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="currentColor" strokeWidth="1.8" aria-hidden>

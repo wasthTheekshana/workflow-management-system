@@ -1,15 +1,17 @@
-import { useEffect } from 'react';
+import { MutableRefObject, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { ContentFormat } from '../api/templateFiles';
 import { OnlyOfficeConfig } from '../api/documentEditing';
 import { OnlineEditor } from './OnlineEditor';
 import { RichTextEditor } from './RichTextEditor';
+import { t } from '../i18n';
 
 interface RichTextPanelProps {
   content: unknown;
   editable: boolean;
   saving?: boolean;
   onSave?: (content: unknown) => void;
+  unsavedText?: MutableRefObject<unknown>;
 }
 
 interface DocumentPanelProps {
@@ -68,13 +70,13 @@ export function DocumentPanel({
 
   useEffect(() => {
     if (isDocx && error) {
-      onError?.('Could not open the editor');
+      onError?.(t('Could not open the editor'));
     }
   }, [isDocx, error, onError]);
 
   if (format === 'richtext') {
     if (richTextError) return <PanelMessage tone="error">{richTextError}</PanelMessage>;
-    if (!richText) return <PanelMessage tone="muted">Loading the document…</PanelMessage>;
+    if (!richText) return <PanelMessage tone="muted">{t('Loading the document…')}</PanelMessage>;
     return (
       <div className="overflow-x-auto">
         <RichTextEditor
@@ -82,22 +84,24 @@ export function DocumentPanel({
           initialContent={richText.content}
           editable={richText.editable}
           saving={richText.saving}
+          locked={Boolean(lockedMessage)}
           onSave={richText.onSave}
+          unsavedText={richText.unsavedText}
         />
       </div>
     );
   }
 
   if (!docxEnabled) {
-    return <PanelMessage tone="muted">Upload a file to open the document editor.</PanelMessage>;
+    return <PanelMessage tone="muted">{t('Upload a file to open the document editor.')}</PanelMessage>;
   }
 
   if (isPending) {
-    return <PanelMessage tone="muted">Loading editor...</PanelMessage>;
+    return <PanelMessage tone="muted">{t('Loading editor...')}</PanelMessage>;
   }
 
   if (error || !config) {
-    return <PanelMessage tone="error">Could not load the document editor.</PanelMessage>;
+    return <PanelMessage tone="error">{t('Could not load the document editor.')}</PanelMessage>;
   }
 
   return (

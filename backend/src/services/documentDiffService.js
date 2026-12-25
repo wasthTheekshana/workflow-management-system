@@ -178,7 +178,7 @@ async function compareInstanceVersions(tenantId, instanceId, fromVer, toVer) {
   } else {
     const match1 = allVersions.find((v) => v.version_number === targetFromVer);
     if (!match1) {
-      throw new AppError(404, `Version ${targetFromVer} not found for this workflow instance`);
+      throw new AppError(404, 'Version {number} not found for this workflow instance', { number: targetFromVer });
     }
     fromVersionRow = match1;
     v1Author = match1.uploader_email || 'Unknown';
@@ -187,16 +187,16 @@ async function compareInstanceVersions(tenantId, instanceId, fromVer, toVer) {
 
   const match2 = allVersions.find((v) => v.version_number === targetToVer);
   if (!match2) {
-    throw new AppError(404, `Version ${targetToVer} not found for this workflow instance`);
+    throw new AppError(404, 'Version {number} not found for this workflow instance', { number: targetToVer });
   }
   const v2Author = match2.uploader_email || 'Unknown';
   const v2Created = match2.created_at;
 
   const textA = await getVersionText(
     fromVersionRow,
-    targetFromVer === 0 ? 'The original template' : `Version ${targetFromVer}`,
+    targetFromVer === 0 ? { text: 'The original template' } : { text: 'Version {number}', values: { number: targetFromVer } },
   );
-  const textB = await getVersionText(match2, `Version ${targetToVer}`);
+  const textB = await getVersionText(match2, { text: 'Version {number}', values: { number: targetToVer } });
 
   const wordDiff = computeWordDiff(textA, textB);
   const lineDiff = computeLineDiff(textA, textB);

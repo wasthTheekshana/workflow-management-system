@@ -1,6 +1,7 @@
-import { createContext, useContext, useState, ReactNode, useCallback } from 'react';
+import { createContext, useContext, useEffect, useState, ReactNode, useCallback } from 'react';
 import { login as loginRequest, decodeToken, DecodedToken } from '../api/auth';
 import { TOKEN_STORAGE_KEY } from '../api/client';
+import { syncLanguage } from '../i18n/language';
 
 interface AuthContextValue {
   token: string | null;
@@ -14,6 +15,11 @@ const AuthContext = createContext<AuthContextValue | undefined>(undefined);
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [token, setToken] = useState<string | null>(() => localStorage.getItem(TOKEN_STORAGE_KEY));
+
+  useEffect(() => {
+    // Without an answer the app simply stays in the language it has.
+    if (token) syncLanguage().catch(() => {});
+  }, [token]);
 
   const login = useCallback(async (email: string, password: string) => {
     const result = await loginRequest(email, password);

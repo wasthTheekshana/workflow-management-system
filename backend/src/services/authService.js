@@ -3,23 +3,23 @@ const crypto = require('crypto');
 const db = require('../config/db');
 const { signToken } = require('../utils/jwt');
 const AppError = require('../utils/AppError');
+const { translator } = require('../i18n');
 const { transporter, MAIL_FROM } = require('../config/mailer');
 const { validateEnv } = require('../config/env');
 const { MIN_PASSWORD_LENGTH } = require('./userService');
 
-const INVALID_CREDENTIALS_MESSAGE = 'Invalid email or password';
 const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 
 async function login(email, password) {
   const user = await db('users').where({ email }).first();
 
   if (!user) {
-    throw new AppError(401, INVALID_CREDENTIALS_MESSAGE);
+    throw new AppError(401, 'Invalid email or password');
   }
 
   const passwordMatches = await bcrypt.compare(password, user.password_hash);
   if (!passwordMatches) {
-    throw new AppError(401, INVALID_CREDENTIALS_MESSAGE);
+    throw new AppError(401, 'Invalid email or password');
   }
 
   // Checked after the password, so only its owner learns the account's state.
@@ -61,6 +61,8 @@ async function requestPasswordReset(email, sendMail = transporter.sendMail.bind(
   const { frontendBaseUrl } = validateEnv();
   const resetLink = `${frontendBaseUrl}/reset-password?token=${rawToken}`;
 
+  const t = translator(user.language);
+
   // Fire the email send without awaiting it: awaiting a real SMTP round-trip
   // here would make the response time (and thus this endpoint) observably
   // different between "email exists" and "email doesn't exist", defeating
@@ -69,8 +71,8 @@ async function requestPasswordReset(email, sendMail = transporter.sendMail.bind(
   sendMail({
     from: MAIL_FROM,
     to: email,
-    subject: 'Reset your password',
-    text: `Use this link to reset your password (valid for 1 hour): ${resetLink}`,
+    subject: t('Reset your password'),
+    text: t('Use this link to reset your password (valid for 1 hour): {link}', { link: resetLink }),
   }).catch((err) => {
     console.error('Failed to send password reset email:', err.message);
   });
@@ -78,7 +80,7 @@ async function requestPasswordReset(email, sendMail = transporter.sendMail.bind(
 
 async function resetPassword(rawToken, newPassword) {
   if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
-    throw new AppError(400, `newPassword must be at least ${MIN_PASSWORD_LENGTH} characters`);
+    throw new AppError(400, 'The password must have at least {limit} characters', { limit: MIN_PASSWORD_LENGTH });
   }
 
   const tokenHash = hashToken(rawToken);

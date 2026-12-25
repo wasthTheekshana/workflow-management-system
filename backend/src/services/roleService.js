@@ -1,7 +1,7 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
-const { releaseClaimsAfterMembershipChange } = require('./workflowInstanceService');
+const { settleAfterMembershipChange } = require('./workflowInstanceService');
 
 async function listRoles(tenantId) {
   const roles = await db('roles').where({ tenant_id: tenantId }).select('id', 'name').orderBy('name');
@@ -85,7 +85,7 @@ async function removeMember(tenantId, roleId, userId, adminId) {
   await requireRole(tenantId, roleId);
   assertUuid(userId, 'userId');
   await db('user_roles').where({ tenant_id: tenantId, role_id: roleId, user_id: userId }).del();
-  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
+  await settleAfterMembershipChange(tenantId, userId, { assignee_role_id: roleId }, adminId);
 }
 
 module.exports = { listRoles, createRole, renameRole, getRoleWithMembers, deleteRole, addMember, removeMember };

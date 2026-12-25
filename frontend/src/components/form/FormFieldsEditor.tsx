@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import { Button, Field, Input, Select, Textarea } from '../ui';
 import { FormField, FormFieldType } from '../../utils/form';
+import { t } from '../../i18n';
 
 // A question while it is being edited; its options are one text, one per line.
 export interface QuestionDraft extends Omit<FormField, 'options'> {
@@ -8,13 +9,13 @@ export interface QuestionDraft extends Omit<FormField, 'options'> {
 }
 
 const TYPES: Record<FormFieldType, string> = {
-  text: 'Short text',
-  long_text: 'Long text',
-  number: 'Number',
-  amount: 'Amount of money',
-  date: 'Date',
-  choice: 'Choice from a list',
-  yes_no: 'Yes or no',
+  text: t('Short text'),
+  long_text: t('Long text'),
+  number: t('Number'),
+  amount: t('Amount of money'),
+  date: t('Date'),
+  choice: t('Choice from a list'),
+  yes_no: t('Yes or no'),
 };
 
 export function toQuestionDraft({ options = [], ...field }: FormField): QuestionDraft {
@@ -57,41 +58,41 @@ export function FormFieldsEditor({ questions, onChange }: FormFieldsEditorProps)
         {questions.map((question, index) => (
           <li key={question.id} className="rounded-panel border border-rule p-4">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-              <p className="font-medium text-ink">Question {index + 1}</p>
+              <p className="font-medium text-ink">{t('Question {number}', { number: index + 1 })}</p>
               <div className="flex flex-wrap gap-1">
-                <Button type="button" variant="ghost" disabled={index === 0} aria-label={`Move question ${index + 1} up`} onClick={() => move(index, -1)}>
-                  Up
+                <Button type="button" variant="ghost" disabled={index === 0} aria-label={t('Move question {number} up', { number: index + 1 })} onClick={() => move(index, -1)}>
+                  {t('Up')}
                 </Button>
                 <Button
                   type="button"
                   variant="ghost"
                   disabled={index === questions.length - 1}
-                  aria-label={`Move question ${index + 1} down`}
+                  aria-label={t('Move question {number} down', { number: index + 1 })}
                   onClick={() => move(index, 1)}
                 >
-                  Down
+                  {t('Down')}
                 </Button>
                 <Button
                   type="button"
                   variant="danger-ghost"
-                  aria-label={`Remove question ${index + 1}`}
+                  aria-label={t('Remove question {number}', { number: index + 1 })}
                   onClick={() => onChange(questions.filter((_, i) => i !== index))}
                 >
-                  Remove
+                  {t('Remove')}
                 </Button>
               </div>
             </div>
-            <Field label="Question">
+            <Field label={t('Question')}>
               <Input
                 type="text"
                 required
                 maxLength={100}
-                placeholder="e.g. Supplier"
+                placeholder={t('e.g. Supplier')}
                 value={question.label}
                 onChange={(e) => update(index, { label: e.target.value })}
               />
             </Field>
-            <Field label="Type of answer">
+            <Field label={t('Type of answer')}>
               <Select value={question.type} onChange={(e) => update(index, { type: e.target.value as FormFieldType })}>
                 {Object.entries(TYPES).map(([type, name]) => (
                   <option key={type} value={type}>
@@ -101,33 +102,33 @@ export function FormFieldsEditor({ questions, onChange }: FormFieldsEditorProps)
               </Select>
             </Field>
             {question.type === 'choice' && (
-              <Field label="Options" hint="One on each line.">
+              <Field label={t('Options')} hint={t('One on each line.')}>
                 <Textarea required rows={4} value={question.optionLines} onChange={(e) => update(index, { optionLines: e.target.value })} />
               </Field>
             )}
             {question.type === 'amount' && (
-              <Field label="Currency (optional)">
+              <Field label={t('Currency (optional)')}>
                 <Input
                   type="text"
                   maxLength={10}
-                  placeholder="e.g. LKR"
+                  placeholder={t('e.g. LKR')}
                   value={question.currency ?? ''}
                   onChange={(e) => update(index, { currency: e.target.value })}
                 />
               </Field>
             )}
-            <Field label="Help text (optional)">
+            <Field label={t('Help text (optional)')}>
               <Input type="text" maxLength={200} value={question.hint ?? ''} onChange={(e) => update(index, { hint: e.target.value })} />
             </Field>
             <label className="flex min-h-11 items-center gap-2 sm:min-h-0">
               <input type="checkbox" checked={question.required} onChange={(e) => update(index, { required: e.target.checked })} />
-              Must be answered
+              {t('Must be answered')}
             </label>
           </li>
         ))}
       </ol>
       <Button type="button" variant="secondary" className={questions.length > 0 ? 'mt-3' : ''} onClick={add}>
-        + Add question
+        {t('+ Add question')}
       </Button>
     </>
   );

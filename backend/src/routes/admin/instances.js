@@ -29,6 +29,7 @@ router.post('/:id/reassign', async (req, res, next) => {
       req.params.id,
       req.body.userId,
       req.body.comment,
+      req.body.fromUserId,
     );
     res.status(200).json(instance);
   } catch (err) {

@@ -45,12 +45,12 @@ async function extractDocxText(buffer, maxUnpackedBytes = MAX_UNCOMPRESSED_BYTES
 // then report "no differences" to an approver who is relying on it.
 async function readStoredDocumentText(storageKey, label) {
   if (path.extname(storageKey).toLowerCase() !== '.docx') {
-    throw new AppError(422, `${label} is not a Word (.docx) file, so its text cannot be compared`);
+    throw new AppError(422, '{version} is not a Word (.docx) file, so its text cannot be compared', { version: label });
   }
   try {
     return await extractDocxText(await readStoredFile(storageKey));
   } catch (err) {
-    throw new AppError(422, `${label} could not be read, so it cannot be compared`);
+    throw new AppError(422, '{version} could not be read, so it cannot be compared', { version: label });
   }
 }
 

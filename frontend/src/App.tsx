@@ -10,6 +10,7 @@ import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { MyTasksPage } from './pages/MyTasksPage';
 import { NewInstancePage } from './pages/NewInstancePage';
+import { RequestsPage } from './pages/RequestsPage';
 import { InstanceDetailPage } from './pages/InstanceDetailPage';
 import { TemplateFilesPage } from './pages/admin/TemplateFilesPage';
 import { TemplateFileDetailPage } from './pages/admin/TemplateFileDetailPage';
@@ -42,6 +43,7 @@ function App() {
               <Route element={<Layout />}>
                 <Route path="/my-tasks" element={<MyTasksPage />} />
                 <Route path="/profile" element={<ProfilePage />} />
+                <Route path="/requests" element={<RequestsPage />} />
                 <Route path="/instances/new" element={<NewInstancePage />} />
                 <Route path="/instances/:id" element={<InstanceDetailPage />} />
                 <Route element={<AdminRoute />}>

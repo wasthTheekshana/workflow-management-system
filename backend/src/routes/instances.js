@@ -8,7 +8,8 @@ const {
   startInstance,
   startInstanceFromOwnDocument,
   getInstanceDetail,
-  findCoveredUser,
+  describeAccess,
+  findResubmissions,
   claimInstance,
   unclaimInstance,
   addInstanceVersion,
@@ -31,8 +32,14 @@ const {
 } = require('../services/attachmentService');
 const { assertCanAccessInstance, assertCanAddFiles, isParticipant } = require('../services/instanceAccessService');
 const { listMyTasks, getInstanceHistory } = require('../services/dashboardService');
+const { searchInstances, exportInstances } = require('../services/instanceSearchService');
 const { buildInstanceEditConfig } = require('../services/documentEditingService');
 const { listInstanceVersions, compareInstanceVersions } = require('../services/documentDiffService');
+const { stageApplies } = require('../utils/stageConditions');
+const { translator, languageOf } = require('../i18n');
+const { signatureLimit } = require('../middleware/signatureLimit');
+const { listSignatures } = require('../services/signatureService');
+const { createCertificate } = require('../services/certificateService');
 
 const router = express.Router();
 
@@ -53,6 +60,25 @@ router.get('/my-tasks', async (req, res, next) => {
   try {
     const tasks = await listMyTasks(req.user.tenantId, req.user.userId);
     res.status(200).json(tasks);
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/search', async (req, res, next) => {
+  try {
+    res.status(200).json(await searchInstances(req.user, req.query));
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/search/export', async (req, res, next) => {
+  try {
+    const file = await exportInstances(req.user, req.query, translator(languageOf(req)));
+    res.type('application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.attachment('requests.xlsx');
+    res.send(file);
   } catch (err) {
     next(err);
   }
@@ -123,11 +149,25 @@ router.get('/:id', async (req, res, next) => {
       is_overdue: isOverdue,
       currentStage: stage,
       contentFormat: documentType.content_format,
-      workflowStages,
+      workflowStages: workflowStages.map((row) => ({ ...row, applies: stageApplies(row, instance) })),
       stageApprovals,
-      actingFor: await findCoveredUser(req.user.tenantId, instance, stage, req.user.userId),
+      ...(await describeAccess({ instance, stage }, req.user.userId)),
+      ...(await findResubmissions(instance)),
+      signatures: await listSignatures(instance),
       canAddFiles: await isParticipant(req.user.tenantId, instance, stage, req.user.userId, req.user.isAdmin),
     });
+  } catch (err) {
+    next(err);
+  }
+});
+
+router.get('/:id/certificate', async (req, res, next) => {
+  try {
+    const { fileName, file } = await createCertificate(req.user.tenantId, req.params.id, {
+      language: languageOf(req),
+      timeZone: req.query.timeZone,
+    });
+    res.attachment(fileName).type('application/pdf').send(file);
   } catch (err) {
     next(err);
   }
@@ -223,11 +263,14 @@ router.get('/:id/current-content', async (req, res, next) => {
   }
 });
 
-router.post('/:id/forward', async (req, res, next) => {
+router.post('/:id/forward', signatureLimit, async (req, res, next) => {
   try {
-    const instance = await forwardInstance(req.user.tenantId, req.user.userId, req.params.id, req.body.comment, req.body.expectedStageOrder, req.body.expectedVersionNumber);
+    const { comment, expectedStageOrder, expectedVersionNumber, signature } = req.body;
+    const signing = signature ? { password: signature.password, image: signature.image, origin: { ip: req.ip, userAgent: req.get('user-agent') } } : null;
+    const instance = await forwardInstance(req.user.tenantId, req.user.userId, req.params.id, comment, expectedStageOrder, expectedVersionNumber, signing);
     res.status(200).json(instance);
   } catch (err) {
+    res.locals.isWrongPassword = err.isWrongPassword === true;
     next(err);
   }
 });

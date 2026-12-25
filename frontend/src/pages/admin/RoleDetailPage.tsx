@@ -5,6 +5,7 @@ import { addRoleMember, getRole, removeRoleMember } from '../../api/roles';
 import { listUsers } from '../../api/users';
 import { ApiError } from '../../api/client';
 import { Badge, Button, EmptyState, Field, InlineError, LinkButton, PageHeader, Panel, Select, Spinner } from '../../components/ui';
+import { t } from '../../i18n';
 
 export function RoleDetailPage() {
   const { id } = useParams<{ id: string }>();
@@ -30,13 +31,13 @@ export function RoleDetailPage() {
       setSelectedUserId('');
       invalidate();
     },
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to add member'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to add member')),
   });
 
   const removeMutation = useMutation({
     mutationFn: (userId: string) => removeRoleMember(id!, userId),
     onSuccess: invalidate,
-    onError: (err) => setError(err instanceof ApiError ? err.message : 'Failed to remove member'),
+    onError: (err) => setError(err instanceof ApiError ? err.message : t('Failed to remove member')),
   });
 
   function handleSubmit(event: FormEvent) {
@@ -46,7 +47,7 @@ export function RoleDetailPage() {
   }
 
   if (isLoading) return <Spinner />;
-  if (!role) return <InlineError>Role could not be loaded. Refresh to try again.</InlineError>;
+  if (!role) return <InlineError>{t('Role could not be loaded. Refresh to try again.')}</InlineError>;
 
   const memberIds = new Set(role.members.map((m) => m.id));
   const availableUsers = users?.filter((u) => u.is_active && !memberIds.has(u.id)) ?? [];
@@ -57,7 +58,7 @@ export function RoleDetailPage() {
         title={role.name}
         actions={
           <LinkButton to="/admin/roles" variant="ghost">
-            Back to list
+            {t('Back to list')}
           </LinkButton>
         }
       />
@@ -69,16 +70,16 @@ export function RoleDetailPage() {
       )}
 
       <div className="space-y-5">
-        <Panel title="Members" padded={false}>
+        <Panel title={t('Members')} padded={false}>
           {role.members.length === 0 ? (
-            <EmptyState title="No members yet" />
+            <EmptyState title={t('No members yet')} />
           ) : (
             <ul className="divide-y divide-rule">
               {role.members.map((member) => (
                 <li key={member.id} className="flex items-center justify-between gap-3 px-4 py-3">
                   <span className="min-w-0 break-words font-medium text-ink">
                     {member.full_name ? `${member.full_name} (${member.email})` : member.email}{' '}
-                    {!member.is_active && <Badge tone="neutral">Deactivated</Badge>}
+                    {!member.is_active && <Badge tone="neutral">{t('Deactivated')}</Badge>}
                   </span>
                   <Button
                     type="button"
@@ -89,7 +90,7 @@ export function RoleDetailPage() {
                     }}
                     disabled={removeMutation.isPending}
                   >
-                    Remove
+                    {t('Remove')}
                   </Button>
                 </li>
               ))}
@@ -97,11 +98,11 @@ export function RoleDetailPage() {
           )}
         </Panel>
 
-        <Panel title="Add member">
+        <Panel title={t('Add member')}>
           <form onSubmit={handleSubmit}>
-            <Field label="User">
+            <Field label={t('User')}>
               <Select required value={selectedUserId} onChange={(e) => setSelectedUserId(e.target.value)}>
-                <option value="">Select a user</option>
+                <option value="">{t('Select a user')}</option>
                 {availableUsers.map((user) => (
                   <option key={user.id} value={user.id}>
                     {user.full_name ? `${user.full_name} (${user.email})` : user.email}
@@ -110,7 +111,7 @@ export function RoleDetailPage() {
               </Select>
             </Field>
             <Button type="submit" loading={addMutation.isPending}>
-              Add
+              {t('Add')}
             </Button>
           </form>
         </Panel>

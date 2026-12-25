@@ -3,6 +3,7 @@ import { useEffect, useRef } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import { useFocusTrap } from '../ui';
 import { NAV_GROUPS } from './navConfig';
+import { t } from '../../i18n';
 
 const itemClass = ({ isActive }: { isActive: boolean }) =>
   `flex min-h-11 items-center rounded-control border-l-2 px-3 text-sm focus-visible:ring-offset-ink lg:min-h-9 ${
@@ -16,12 +17,12 @@ function NavContent({ onNavigate }: { onNavigate?: () => void }) {
   return (
     <div className="flex h-full flex-col">
       <div className="px-5 py-5 text-base font-semibold text-white">Workflow Engine</div>
-      <nav aria-label="Main" className="flex-1 overflow-y-auto px-3 pb-4">
+      <nav aria-label={t('Main')} className="flex-1 overflow-y-auto px-3 pb-4">
         {NAV_GROUPS.filter((g) => !g.adminOnly || decoded?.isAdmin).map((group) => (
           <div key={group.label} className="mb-5">
             <div className="px-3 pb-1 text-xs font-medium text-[#8D9AB5]">{group.label}</div>
             <ul className="space-y-0.5">
-              {group.items.map((item) => (
+              {group.items.filter((item) => !(item.hideForAdmins && decoded?.isAdmin)).map((item) => (
                 <li key={item.to}>
                   <NavLink to={item.to} className={itemClass} onClick={onNavigate}>
                     {item.label}
@@ -63,7 +64,7 @@ export function MobileDrawer({ open, onClose }: { open: boolean; onClose: () => 
   return (
     <div className="fixed inset-0 z-40 lg:hidden">
       <div className="absolute inset-0 bg-ink/50" onClick={onClose} aria-hidden />
-      <div ref={ref} role="dialog" aria-modal="true" aria-label="Navigation" tabIndex={-1} className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-ink">
+      <div ref={ref} role="dialog" aria-modal="true" aria-label={t('Navigation')} tabIndex={-1} className="absolute inset-y-0 left-0 w-72 max-w-[85vw] bg-ink">
         <NavContent onNavigate={onClose} />
       </div>
     </div>

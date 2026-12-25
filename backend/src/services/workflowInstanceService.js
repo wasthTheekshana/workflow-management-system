@@ -1,14 +1,19 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
+const { formatTicket } = require('../utils/ticket');
 const { assertAllowedUpload } = require('../utils/fileValidation');
 const { parseFormValues, answersStillAsked, assertHasDocument } = require('../utils/requestForm');
 const { saveUploadedFile } = require('./fileStorageService');
 const { notifyStage, notifyUser, notifyAssignee } = require('./notificationService');
 const { listIdentities, findActingIdentity, findEditorIdentity } = require('./actingIdentityService');
+const { getEligibleApprovers, isUserEligibleApprover } = require('./stageApproverService');
+const { isParallel } = require('../utils/workflowAuthorization');
+const { stageApplies } = require('../utils/stageConditions');
 const { listVisibleUsers, listVisibleGroups } = require('./visibilityService');
 const { enterStage } = require('./workingHoursService');
 const { saveOpenEdits, forgetSessions } = require('./editSessionService');
+const { prepareSignature, recordSignature, voidSignatures } = require('./signatureService');
 
 const ADHOC_ASSIGNEE_TYPES = ['user', 'group'];
 const ADHOC_DEFAULT_ALLOWED_ACTIONS = ['forward', 'send_back', 'reject'];
@@ -75,6 +80,7 @@ async function createAdhocWorkflowTemplate(trx, tenantId, userId, isAdmin, docum
       assigneeGroupLevel,
       slaHours,
       consensusType,
+      requireSignature: stage.requireSignature === true,
     });
   }
 
@@ -99,6 +105,7 @@ async function createAdhocWorkflowTemplate(trx, tenantId, userId, isAdmin, docum
       allowed_actions: JSON.stringify(ADHOC_DEFAULT_ALLOWED_ACTIONS),
       sla_hours: stage.slaHours,
       consensus_type: stage.consensusType,
+      require_signature: stage.requireSignature,
     })),
   );
 
@@ -164,66 +171,6 @@ async function assertHasSeenLatestVersion(trx, instance, userId, expectedVersion
   }
 }
 
-async function getEligibleApprovers(tenantId, stage, conn = db) {
-  if (!stage) return [];
-  if (stage.assignee_type === 'user') {
-    if (!stage.assignee_user_id) return [];
-    const user = await conn('users').where({ tenant_id: tenantId, id: stage.assignee_user_id, is_active: true }).first();
-    return user ? [{ id: user.id, email: user.email, name: user.email, type: 'user' }] : [];
-  }
-  if (stage.assignee_type === 'role') {
-    if (!stage.assignee_role_id) return [];
-    const roleUsers = await conn('user_roles')
-      .join('users', function () {
-        this.on('users.id', '=', 'user_roles.user_id')
-          .andOn('users.tenant_id', '=', 'user_roles.tenant_id');
-      })
-      .where({ 'user_roles.tenant_id': tenantId, 'user_roles.role_id': stage.assignee_role_id, 'users.is_active': true })
-      .select('users.id', 'users.email')
-      .orderBy('users.email', 'asc');
-    return roleUsers.map((u) => ({ id: u.id, email: u.email, name: u.email, type: 'role' }));
-  }
-  if (stage.assignee_type === 'group') {
-    if (!stage.assignee_group_id) return [];
-    const query = conn('user_groups')
-      .join('users', function () {
-        this.on('users.id', '=', 'user_groups.user_id')
-          .andOn('users.tenant_id', '=', 'user_groups.tenant_id');
-      })
-      .where({ 'user_groups.tenant_id': tenantId, 'user_groups.group_id': stage.assignee_group_id, 'users.is_active': true })
-      .select('users.id', 'users.email', 'user_groups.level')
-      .orderBy('users.email', 'asc');
-    if (stage.assignee_group_level) {
-      query.andWhere('user_groups.level', stage.assignee_group_level);
-    }
-    const groupUsers = await query;
-    return groupUsers.map((u) => ({ id: u.id, email: u.email, name: u.email, level: u.level, type: 'group' }));
-  }
-  return [];
-}
-
-async function isUserEligibleApprover(tenantId, stage, userId, conn = db) {
-  if (!stage) return false;
-  if (stage.assignee_type === 'user') {
-    return stage.assignee_user_id === userId;
-  }
-  if (stage.assignee_type === 'role') {
-    const hasRole = await conn('user_roles')
-      .where({ tenant_id: tenantId, user_id: userId, role_id: stage.assignee_role_id })
-      .first();
-    return Boolean(hasRole);
-  }
-  if (stage.assignee_type === 'group') {
-    const q = { tenant_id: tenantId, user_id: userId, group_id: stage.assignee_group_id };
-    if (stage.assignee_group_level) {
-      q.level = stage.assignee_group_level;
-    }
-    const isMember = await conn('user_groups').where(q).first();
-    return Boolean(isMember);
-  }
-  return false;
-}
-
 async function getStageApprovals(tenantId, instanceId, stageOrder) {
   const { instance } = await getInstanceDetail(tenantId, instanceId);
   const targetStageOrder = stageOrder !== undefined && stageOrder !== null ? Number(stageOrder) : instance.current_stage_order;
@@ -254,7 +201,8 @@ async function getStageApprovals(tenantId, instanceId, stageOrder) {
     )
     .orderBy('instance_stage_approvals.created_at', 'asc');
 
-  const eligibleApprovers = stage ? await getEligibleApprovers(tenantId, stage) : [];
+  const isCurrentStage = targetStageOrder === instance.current_stage_order;
+  const eligibleApprovers = await getEligibleApprovers(tenantId, stage, db, isCurrentStage ? instance : null);
   const consensusType = stage ? stage.consensus_type || 'single' : 'single';
 
   const approvalMap = new Map(approvals.map((a) => [a.user_id, a]));
@@ -286,6 +234,48 @@ async function getStageApprovals(tenantId, instanceId, stageOrder) {
     approvals,
     eligibleApprovers: approversStatus,
   };
+}
+
+// The first stage after `order` that applies to the answers of `request`, and
+// the ones in between that do not. No stage: there is nothing left to approve.
+async function findNextStage(trx, tenantId, workflowTemplateId, request, order) {
+  const stages = await trx('workflow_stages')
+    .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId })
+    .where('stage_order', '>', order)
+    .orderBy('stage_order');
+  const position = stages.findIndex((stage) => stageApplies(stage, request));
+  return position === -1
+    ? { stage: null, skipped: stages }
+    : { stage: stages[position], skipped: stages.slice(0, position) };
+}
+
+async function findFirstStage(trx, tenantId, workflowTemplateId, request) {
+  const first = await findNextStage(trx, tenantId, workflowTemplateId, request, 0);
+  if (!first.stage) {
+    throw new AppError(
+      400,
+      first.skipped.length > 0
+        ? 'No approval stage applies to these answers. Ask an administrator to check the workflow.'
+        : 'The linked workflow template has no stages configured yet',
+    );
+  }
+  return first;
+}
+
+async function recordSkippedStages(trx, instance, skipped, actorId) {
+  for (const stage of skipped) {
+    await trx('stage_actions').insert({
+      tenant_id: instance.tenant_id,
+      workflow_instance_id: instance.id,
+      action_type: 'stage_skipped',
+      from_stage_order: stage.stage_order,
+      to_stage_order: null,
+      actor_id: actorId,
+      comment: stage.name,
+      // now() would be the same for everything in this transaction.
+      created_at: trx.raw('clock_timestamp()'),
+    });
+  }
 }
 
 async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages, formValues) {
@@ -328,12 +318,8 @@ async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages, 
       await trx('workflow_templates').where({ tenant_id: tenantId, id: workflowTemplateId }).forShare().first();
     }
 
-    const stage = await trx('workflow_stages')
-      .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: 1 })
-      .first();
-    if (!stage) {
-      throw new AppError(400, 'The linked workflow template has no stages configured yet');
-    }
+    const request = { form_fields: documentType.form_fields, form_values: answers };
+    const { stage, skipped } = await findFirstStage(trx, tenantId, workflowTemplateId, request);
 
     const [insertedInstance] = await trx('workflow_instances')
       .insert({
@@ -343,12 +329,13 @@ async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages, 
         form_fields: JSON.stringify(documentType.form_fields),
         form_values: JSON.stringify(answers),
         workflow_template_id: workflowTemplateId,
-        current_stage_order: 1,
+        current_stage_order: stage.stage_order,
         status: 'in_progress',
         created_by: userId,
         ...(await enterStage(tenantId, stage, trx)),
       })
       .returning('*');
+    await recordSkippedStages(trx, insertedInstance, skipped, userId);
 
     return { instance: insertedInstance, firstStage: stage };
   });
@@ -468,7 +455,7 @@ async function claimInstance(tenantId, userId, instanceId) {
       throw new AppError(400, 'This instance has already been claimed');
     }
     // Work claimed as someone's cover is theirs, so it stays with them after.
-    const isEligible = (id) => isUserEligibleApprover(tenantId, stage, id, trx);
+    const isEligible = (id) => isUserEligibleApprover(instance, stage, id, trx);
     const claimFor = (await findActingIdentity(instance, userId, isEligible, trx)) || userId;
     // Held until the claim is saved, so that removing or deactivating this
     // person at the same moment either comes first or finds the claim.
@@ -485,8 +472,9 @@ async function claimInstance(tenantId, userId, instanceId) {
       throw new AppError(
         403,
         stage.assignee_group_level
-          ? `You are not a Level ${stage.assignee_group_level} member of the group assigned to this stage`
+          ? 'You are not a Level {level} member of the group assigned to this stage'
           : 'You are not a member of the group assigned to this stage',
+        { level: stage.assignee_group_level },
       );
     }
 
@@ -703,7 +691,7 @@ async function countConsensus(trx, instance, stage) {
   if (stage.consensus_type === 'any') {
     return { approvedCount: approvals.length, totalRequired: 1, reached: approvals.length >= 1 };
   }
-  const eligibleApprovers = await getEligibleApprovers(instance.tenant_id, stage, trx);
+  const eligibleApprovers = await getEligibleApprovers(instance.tenant_id, stage, trx, instance);
   const approvedUserIds = new Set(approvals.map((a) => a.user_id));
   const approvedCount = eligibleApprovers.filter((u) => approvedUserIds.has(u.id)).length;
   const totalRequired = Math.max(1, eligibleApprovers.length);
@@ -713,13 +701,13 @@ async function countConsensus(trx, instance, stage) {
 // Moves the instance to its next stage, or completes it after the last one.
 async function advanceInstance(trx, { instance, documentType }, actorId, comment, onBehalfOfId = null) {
   const tenantId = instance.tenant_id;
-  const nextStage = await trx('workflow_stages')
-    .where({
-      tenant_id: tenantId,
-      workflow_template_id: instance.workflow_template_id,
-      stage_order: instance.current_stage_order + 1,
-    })
-    .first();
+  const { stage: nextStage, skipped } = await findNextStage(
+    trx,
+    tenantId,
+    instance.workflow_template_id,
+    instance,
+    instance.current_stage_order,
+  );
 
   const updates = nextStage
     ? {
@@ -727,7 +715,7 @@ async function advanceInstance(trx, { instance, documentType }, actorId, comment
         claimed_by: null,
         ...(await enterStage(tenantId, nextStage, trx)),
       }
-    : { status: 'completed', stage_due_at: null };
+    : { status: 'completed', stage_due_at: null, finished_at: trx.fn.now() };
 
   const [updated] = await trx('workflow_instances')
     .where({ tenant_id: tenantId, id: instance.id })
@@ -744,6 +732,7 @@ async function advanceInstance(trx, { instance, documentType }, actorId, comment
     on_behalf_of_id: onBehalfOfId,
     comment: comment || null,
   });
+  await recordSkippedStages(trx, instance, skipped, actorId);
 
   if (nextStage) {
     await notifyStage(
@@ -765,7 +754,7 @@ async function advanceInstance(trx, { instance, documentType }, actorId, comment
 // people decide, each person gets one say, for themselves or as cover: whoever
 // has already approved is given the identity they used, not a further one.
 async function findDecider(stage, instance, userId, conn = db) {
-  if (stage.consensus_type !== 'all' && stage.consensus_type !== 'any') {
+  if (!isParallel(stage)) {
     return findEditorIdentity(stage, instance, userId, conn);
   }
 
@@ -777,7 +766,7 @@ async function findDecider(stage, instance, userId, conn = db) {
   });
   const eligible = [];
   for (const id of await listIdentities(instance, userId, conn)) {
-    if (await isUserEligibleApprover(instance.tenant_id, stage, id, conn)) eligible.push(id);
+    if (await isUserEligibleApprover(instance, stage, id, conn)) eligible.push(id);
   }
   // Having approved gives no lasting right to decide: the leave may be over,
   // or the person no longer in the group.
@@ -786,13 +775,35 @@ async function findDecider(stage, instance, userId, conn = db) {
   return eligible.find((id) => !approvals.some((approval) => approval.user_id === id)) || eligible[0] || null;
 }
 
-// The colleague on leave in whose name `userId` can act or claim, for display.
-async function findCoveredUser(tenantId, instance, stage, userId) {
-  if (instance.status !== 'in_progress') return null;
-  const isEligible = (id) => isUserEligibleApprover(tenantId, stage, id);
-  const identity = (await findDecider(stage, instance, userId)) || (await findActingIdentity(instance, userId, isEligible));
-  if (!identity || identity === userId) return null;
-  return db('users').where({ tenant_id: tenantId, id: identity }).first('id', 'email', 'full_name');
+// What `userId` can do with the document now, and the colleague on leave in
+// whose name they would, or null.
+async function describeAccess({ instance, stage }, userId) {
+  if (instance.status !== 'in_progress') return { canDecide: false, canEdit: false, canClaim: false, actingFor: null };
+
+  const decider = await findDecider(stage, instance, userId);
+  const hasApproved =
+    isParallel(stage) &&
+    Boolean(
+      await db('instance_stage_approvals')
+        .where({ tenant_id: instance.tenant_id, workflow_instance_id: instance.id, stage_order: instance.current_stage_order })
+        .where({ user_id: decider || userId, decision: 'approved' })
+        .first('id'),
+    );
+  const isTeamStage = stage.assignee_type === 'role' || stage.assignee_type === 'group';
+  const claimant =
+    isTeamStage && !instance.claimed_by
+      ? await findActingIdentity(instance, userId, (id) => isUserEligibleApprover(instance, stage, id))
+      : null;
+  const identity = decider || claimant;
+  return {
+    canDecide: Boolean(decider) && !hasApproved,
+    canEdit: Boolean(await findEditorIdentity(stage, instance, userId)),
+    canClaim: Boolean(claimant) && stage.consensus_type !== 'all',
+    actingFor:
+      identity && identity !== userId
+        ? await db('users').where({ tenant_id: instance.tenant_id, id: identity }).first('id', 'email', 'full_name')
+        : null,
+  };
 }
 
 // Runs before the instance is locked, because the save itself needs the lock.
@@ -804,7 +815,9 @@ async function saveEditsBeforeDecision(tenantId, userId, instanceId) {
   }
 }
 
-async function forwardInstance(tenantId, userId, instanceId, comment, expectedStageOrder, expectedVersionNumber) {
+// `signing` is { password, image, origin }, for stages that must be signed.
+async function forwardInstance(tenantId, userId, instanceId, comment, expectedStageOrder, expectedVersionNumber, signing) {
+  const signature = await prepareSignature(tenantId, userId, signing, signing?.origin);
   await saveEditsBeforeDecision(tenantId, userId, instanceId);
   return withLockedInstance(tenantId, instanceId, async (trx, detail) => {
     const { instance, stage } = detail;
@@ -824,9 +837,13 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
       throw new AppError(403, 'You are not authorized to act on this instance right now');
     }
     const onBehalfOfId = onBehalfOf(decider, userId);
+    if (stage.require_signature && !signature) {
+      throw new AppError(400, 'This stage needs your signature');
+    }
 
     if (consensusType === 'single') {
       await recordApproval(trx, instance, userId, decider, comment);
+      if (stage.require_signature) await recordSignature(trx, instance, stage, signature, onBehalfOfId);
     } else {
       const existingApproval = await trx('instance_stage_approvals')
         .where({
@@ -842,6 +859,7 @@ async function forwardInstance(tenantId, userId, instanceId, comment, expectedSt
       }
 
       await recordApproval(trx, instance, userId, decider, comment);
+      if (stage.require_signature) await recordSignature(trx, instance, stage, signature, onBehalfOfId);
       await trx('stage_actions').insert({
         tenant_id: tenantId,
         workflow_instance_id: instanceId,
@@ -882,41 +900,32 @@ async function sendBackInstance(tenantId, userId, instanceId, comment, targetSta
       throw new AppError(403, 'You are not authorized to act on this instance right now');
     }
 
-    if (instance.current_stage_order <= 1) {
+    const earlierStages = (
+      await trx('workflow_stages')
+        .where({ tenant_id: tenantId, workflow_template_id: instance.workflow_template_id })
+        .where('stage_order', '<', instance.current_stage_order)
+        .orderBy('stage_order')
+    ).filter((earlier) => stageApplies(earlier, instance));
+    if (earlierStages.length === 0) {
       throw new AppError(400, 'Cannot send back from the first stage');
     }
 
-    let resolvedTargetStageOrder;
+    let targetStage = earlierStages.at(-1);
     if (targetStageOrder !== undefined && targetStageOrder !== null && targetStageOrder !== '') {
-      const orderNum = Number(targetStageOrder);
-      if (!Number.isInteger(orderNum) || orderNum < 1 || orderNum >= instance.current_stage_order) {
-        throw new AppError(
-          400,
-          `targetStageOrder must be an integer between 1 and ${instance.current_stage_order - 1}`,
-        );
+      targetStage = earlierStages.find((earlier) => earlier.stage_order === Number(targetStageOrder));
+      if (!targetStage) {
+        const orders = earlierStages.map((earlier) => earlier.stage_order).join(', ');
+        throw new AppError(400, `targetStageOrder must be an integer: a stage this document has passed (${orders})`);
       }
-      resolvedTargetStageOrder = orderNum;
-    } else {
-      resolvedTargetStageOrder = instance.current_stage_order - 1;
     }
-
-    const targetStage = await trx('workflow_stages')
-      .where({
-        tenant_id: tenantId,
-        workflow_template_id: instance.workflow_template_id,
-        stage_order: resolvedTargetStageOrder,
-      })
-      .first();
-
-    if (!targetStage) {
-      throw new AppError(400, `Target stage order ${resolvedTargetStageOrder} does not exist in this workflow`);
-    }
+    const resolvedTargetStageOrder = targetStage.stage_order;
 
     // Clear stage approvals for stages being sent back to and after
     await trx('instance_stage_approvals')
       .where({ tenant_id: tenantId, workflow_instance_id: instanceId })
       .where('stage_order', '>=', resolvedTargetStageOrder)
       .del();
+    await voidSignatures(trx, instance, resolvedTargetStageOrder);
 
     const [updated] = await trx('workflow_instances')
       .where({ tenant_id: tenantId, id: instanceId })
@@ -985,7 +994,7 @@ async function rejectInstance(tenantId, userId, instanceId, comment, expectedSta
 
     const [updated] = await trx('workflow_instances')
       .where({ tenant_id: tenantId, id: instanceId })
-      .update({ status: 'rejected', stage_due_at: null })
+      .update({ status: 'rejected', stage_due_at: null, finished_at: trx.fn.now() })
       .returning('*');
 
     await trx('stage_actions').insert({
@@ -1008,6 +1017,15 @@ async function rejectInstance(tenantId, userId, instanceId, comment, expectedSta
   });
 }
 
+// The document this one replaces, and the one that replaced it.
+async function findResubmissions(instance, conn = db) {
+  const find = (where) => conn('workflow_instances').where({ tenant_id: instance.tenant_id, ...where }).first('id', 'ticket_number');
+  return {
+    resubmittedAs: (await find({ resubmitted_from_id: instance.id })) || null,
+    resubmittedFrom: instance.resubmitted_from_id ? await find({ id: instance.resubmitted_from_id }) : null,
+  };
+}
+
 // Without new answers, the ones given before are sent again.
 async function resubmitInstance(tenantId, userId, instanceId, formValues) {
   const { newInstance, documentType, firstStage } = await withLockedInstance(tenantId, instanceId, async (trx, current) => {
@@ -1018,6 +1036,10 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
     if (instance.created_by !== userId) {
       throw new AppError(403, 'Only the original submitter can resubmit this instance');
     }
+    const { resubmittedAs } = await findResubmissions(instance, trx);
+    if (resubmittedAs) {
+      throw new AppError(409, 'This has already been resubmitted as {ticket}. Open that one instead.', { ticket: formatTicket(resubmittedAs) });
+    }
 
     // A frozen copy leads back to the live workflow: resubmitting starts over,
     // so it follows the rules as they are now.
@@ -1027,12 +1049,10 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
     const workflowTemplateId = usedTemplate.source_template_id || usedTemplate.id;
     await trx('workflow_templates').where({ tenant_id: tenantId, id: workflowTemplateId }).forShare().first();
 
-    const stage1 = await trx('workflow_stages')
-      .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: 1 })
-      .first();
-
     const fields = current.documentType.form_fields;
     const answers = parseFormValues(fields, formValues === undefined ? answersStillAsked(fields, instance.form_values) : formValues);
+    const request = { form_fields: fields, form_values: answers };
+    const { stage, skipped } = await findFirstStage(trx, tenantId, workflowTemplateId, request);
 
     const [inserted] = await trx('workflow_instances')
       .insert({
@@ -1042,12 +1062,14 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
         form_fields: JSON.stringify(fields),
         form_values: JSON.stringify(answers),
         workflow_template_id: workflowTemplateId,
-        current_stage_order: 1,
+        current_stage_order: stage.stage_order,
         status: 'in_progress',
         created_by: userId,
-        ...(await enterStage(tenantId, stage1, trx)),
+        resubmitted_from_id: instance.id,
+        ...(await enterStage(tenantId, stage, trx)),
       })
       .returning('*');
+    await recordSkippedStages(trx, inserted, skipped, userId);
 
     const lastVersion = await trx('instance_versions')
       .where({ tenant_id: tenantId, workflow_instance_id: instance.id })
@@ -1065,7 +1087,7 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
       });
     }
 
-    return { newInstance: inserted, documentType: current.documentType, firstStage: stage1 };
+    return { newInstance: inserted, documentType: current.documentType, firstStage: stage };
   });
 
   await notifyStage(tenantId, newInstance.id, 'assigned', firstStage, {
@@ -1076,9 +1098,36 @@ async function resubmitInstance(tenantId, userId, instanceId, formValues) {
   return newInstance;
 }
 
-async function reassignInstance(tenantId, adminId, instanceId, targetUserId, comment) {
+// Where several people decide, the target takes the place of `fromUserId`, or
+// joins the approvers when nobody is replaced. Returns the changed columns.
+async function handOverApproval(trx, instance, stage, fromUserId, targetUserId) {
+  const approvers = await getEligibleApprovers(instance.tenant_id, stage, trx, instance);
+  const isApprover = (id) => approvers.some((approver) => approver.id === id);
+  if (fromUserId) {
+    const hasApproved = await trx('instance_stage_approvals')
+      .where({ tenant_id: instance.tenant_id, workflow_instance_id: instance.id, stage_order: instance.current_stage_order })
+      .where({ user_id: fromUserId, decision: 'approved' })
+      .first('id');
+    if (!isApprover(fromUserId) || hasApproved) {
+      throw new AppError(400, 'Only someone who still has to approve this stage can be replaced');
+    }
+    if (fromUserId === targetUserId) {
+      throw new AppError(400, 'Choose a different person to take over');
+    }
+  } else if (isApprover(targetUserId)) {
+    throw new AppError(400, 'This person is already an approver of this stage');
+  }
+  return {
+    stage_handovers: JSON.stringify([...instance.stage_handovers, { from: fromUserId || null, to: targetUserId }]),
+    // An earlier claim gives no say here, only the right to edit.
+    claimed_by: instance.claimed_by === fromUserId ? null : instance.claimed_by,
+  };
+}
+
+async function reassignInstance(tenantId, adminId, instanceId, targetUserId, comment, fromUserId) {
   await saveOpenEditsIfPossible((await getInstanceDetail(tenantId, instanceId)).instance, adminId);
-  return withLockedInstance(tenantId, instanceId, async (trx, { instance, documentType, stage }) => {
+  return withLockedInstance(tenantId, instanceId, async (trx, detail) => {
+    const { instance, documentType, stage } = detail;
 
     if (instance.status !== 'in_progress') {
       throw new AppError(400, 'Only in-progress instances can be reassigned');
@@ -1092,12 +1141,16 @@ async function reassignInstance(tenantId, adminId, instanceId, targetUserId, com
     if (!targetUser.is_active) {
       throw new AppError(400, 'This user has been deactivated');
     }
+    if (fromUserId) assertUuid(fromUserId, 'fromUserId');
 
+    const change = isParallel(stage)
+      ? await handOverApproval(trx, instance, stage, fromUserId, targetUserId)
+      : { claimed_by: targetUserId };
     const [updated] = await trx('workflow_instances')
       .where({ tenant_id: tenantId, id: instanceId })
-      .update({ claimed_by: targetUserId })
+      .update(change)
       .returning('*');
-    if (targetUserId !== instance.claimed_by) await forgetSessions(instance, trx);
+    if (updated.claimed_by !== instance.claimed_by) await forgetSessions(instance, trx);
 
     await trx('stage_actions').insert({
       tenant_id: tenantId,
@@ -1108,6 +1161,11 @@ async function reassignInstance(tenantId, adminId, instanceId, targetUserId, com
       actor_id: adminId,
       comment: comment || null,
     });
+
+    // Only people who have approved may be left once someone is replaced.
+    if (stage.consensus_type === 'all' && (await countConsensus(trx, updated, stage)).reached) {
+      return advanceInstance(trx, { ...detail, instance: updated }, adminId, 'All remaining approvers had approved after a reassignment');
+    }
 
     await notifyAssignee(tenantId, instance, 'reassigned', targetUserId, {
       documentTypeName: documentType.name,
@@ -1135,7 +1193,7 @@ async function cancelInstance(tenantId, userId, isAdmin, instanceId, comment) {
         status: 'cancelled',
         claimed_by: null,
         stage_due_at: null,
-        updated_at: trx.fn.now(),
+        finished_at: trx.fn.now(),
       })
       .returning('*');
 
@@ -1190,7 +1248,8 @@ async function releaseWorkOfDeactivatedUser(tenantId, userId, adminId) {
         .where('workflow_instances.claimed_by', userId)
         .orWhere('workflow_stages.assignee_user_id', userId)
         .orWhereIn('workflow_stages.assignee_role_id', db('user_roles').where({ user_id: userId }).select('role_id'))
-        .orWhereIn('workflow_stages.assignee_group_id', db('user_groups').where({ user_id: userId }).select('group_id'));
+        .orWhereIn('workflow_stages.assignee_group_id', db('user_groups').where({ user_id: userId }).select('group_id'))
+        .orWhereRaw('workflow_instances.stage_handovers @> ?::jsonb', [JSON.stringify([{ to: userId }])]);
     })
     .select('workflow_instances.id');
 
@@ -1210,11 +1269,40 @@ async function releaseWorkOfDeactivatedUser(tenantId, userId, adminId) {
         return false;
       }
 
-      return !instance.claimed_by && (await getEligibleApprovers(tenantId, stage, trx)).length === 0;
+      return !instance.claimed_by && (await getEligibleApprovers(tenantId, stage, trx, instance)).length === 0;
     });
     if (blocked) blockedInstanceCount += 1;
   }
   return blockedInstanceCount;
+}
+
+// Moves documents on when nobody who still had to approve is left in the role
+// or group. `team` names it as a workflow_stages column.
+async function advanceStagesOf(tenantId, team, adminId) {
+  const waiting = await db('workflow_instances')
+    .join('workflow_stages', function joinCurrentStage() {
+      this.on('workflow_stages.tenant_id', '=', 'workflow_instances.tenant_id')
+        .andOn('workflow_stages.workflow_template_id', '=', 'workflow_instances.workflow_template_id')
+        .andOn('workflow_stages.stage_order', '=', 'workflow_instances.current_stage_order');
+    })
+    .where({ 'workflow_instances.tenant_id': tenantId, 'workflow_instances.status': 'in_progress' })
+    .where({ 'workflow_stages.consensus_type': 'all', ...team })
+    .select('workflow_instances.id');
+
+  for (const { id } of waiting) {
+    await withLockedInstance(tenantId, id, async (trx, detail) => {
+      const { instance, stage } = detail;
+      if (instance.status !== 'in_progress' || stage.consensus_type !== 'all') return;
+      if ((await countConsensus(trx, instance, stage)).reached) {
+        await advanceInstance(trx, detail, adminId, 'All remaining approvers had approved when someone left the team');
+      }
+    });
+  }
+}
+
+async function settleAfterMembershipChange(tenantId, userId, team, adminId) {
+  await releaseClaimsAfterMembershipChange(tenantId, userId, adminId);
+  await advanceStagesOf(tenantId, team, adminId);
 }
 
 // Returns documents that someone claimed as a member of a role or group they
@@ -1227,7 +1315,7 @@ async function releaseClaimsAfterMembershipChange(tenantId, userId, adminId) {
   for (const { id } of claimed) {
     await withLockedInstance(tenantId, id, async (trx, { instance, stage }) => {
       if (instance.claimed_by !== userId || instance.status !== 'in_progress') return;
-      if (await isUserEligibleApprover(tenantId, stage, userId, trx)) return;
+      if (await isUserEligibleApprover(instance, stage, userId, trx)) return;
       const lastHandover = await trx('stage_actions')
         .where({ tenant_id: tenantId, workflow_instance_id: id })
         .whereIn('action_type', ['claim', 'reassign'])
@@ -1241,8 +1329,9 @@ async function releaseClaimsAfterMembershipChange(tenantId, userId, adminId) {
 }
 
 module.exports = {
-  findCoveredUser,
-  releaseClaimsAfterMembershipChange,
+  describeAccess,
+  findResubmissions,
+  settleAfterMembershipChange,
   getInstanceDetail,
   withLockedInstance,
   insertNextVersion,
@@ -1262,7 +1351,5 @@ module.exports = {
   reassignInstance,
   cancelInstance,
   getStageApprovals,
-  getEligibleApprovers,
-  isUserEligibleApprover,
   releaseWorkOfDeactivatedUser,
 };

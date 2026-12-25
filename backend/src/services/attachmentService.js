@@ -65,13 +65,14 @@ async function addAttachment(tenantId, userId, instanceId, file) {
   if (!ALLOWED_ATTACHMENT_EXTENSIONS.includes(extension)) {
     throw new AppError(
       400,
-      `File extension .${extension || 'unknown'} is not allowed. Allowed types: ${ALLOWED_ATTACHMENT_EXTENSIONS.join(', ')}`,
+      'File extension .{extension} is not allowed. Allowed types: {allowed}',
+      { extension: extension || 'unknown', allowed: ALLOWED_ATTACHMENT_EXTENSIONS.join(', ') },
     );
   }
 
   const size = file.size || (file.buffer ? file.buffer.length : 0);
   if (size > MAX_ATTACHMENT_SIZE_BYTES) {
-    throw new AppError(400, `File exceeds the maximum allowed size of 15MB`);
+    throw new AppError(400, 'File exceeds the maximum allowed size of 15MB');
   }
 
   assertAttachmentSignature(extension, file.buffer);

@@ -2,6 +2,7 @@ const request = require('supertest');
 const app = require('../src/app');
 const db = require('../src/config/db');
 const { signToken } = require('../src/utils/jwt');
+const { createTenant, createUser, createDocumentType, removeTenants } = require('./helpers/fixtures');
 
 const TENANT_ID = 'e0000000-0000-0000-0000-000000000001';
 const ADMIN_ID = 'e0000000-0000-0000-0000-000000000002';
@@ -202,6 +203,36 @@ describe('GET /instances/my-tasks — group-assigned stage', () => {
     const response = await request(app).get('/instances/my-tasks').set('Authorization', `Bearer ${otherGroupMemberToken}`);
     expect(response.status).toBe(200);
     expect(response.body.assignedToMe.map((i) => i.id)).not.toContain(gInstanceId);
+  });
+});
+
+describe('GET /instances/my-tasks in a busy company', () => {
+  let tenantId;
+  afterAll(() => removeTenants(tenantId));
+
+  it('does not read the documents of other people', async () => {
+    tenantId = await createTenant();
+    const [me, other] = [await createUser(tenantId), await createUser(tenantId)];
+    const type = (assignee) =>
+      createDocumentType(tenantId, other.id, { stages: [{ assignee_type: 'user', assignee_user_id: assignee.id }] });
+    const start = ({ documentTypeId }) => request(app).post('/instances').set(other.auth).send({ documentTypeId }).expect(201);
+    const mine = await type(me);
+    const theirs = await type(other);
+    await start(mine);
+
+    const countQueries = async () => {
+      let queries = 0;
+      const count = () => { queries += 1; };
+      db.on('query', count);
+      const { body } = await request(app).get('/instances/my-tasks').set(me.auth);
+      db.removeListener('query', count);
+      expect(body.assignedToMe.length).toBeGreaterThan(0);
+      return queries;
+    };
+    const before = await countQueries();
+    for (let i = 0; i < 5; i += 1) await start(theirs);
+    await start(mine);
+    expect(await countQueries()).toBe(before);
   });
 });
 

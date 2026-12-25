@@ -1,3 +1,5 @@
+import { t } from '../i18n';
+
 export interface SlaBadgeInfo {
   label: string;
   isOverdue: boolean;
@@ -29,8 +31,8 @@ export function getSlaBadgeInfo(
     const hoursOverdue = Math.max(1, Math.round(Math.abs(diffMs) / (3600 * 1000)));
     const label =
       hoursOverdue >= 24
-        ? `Overdue by ${Math.floor(hoursOverdue / 24)}d ${hoursOverdue % 24}h`
-        : `Overdue by ${hoursOverdue}h`;
+        ? t('Overdue by {days}d {hours}h', { days: Math.floor(hoursOverdue / 24), hours: hoursOverdue % 24 })
+        : t('Overdue by {hours}h', { hours: hoursOverdue });
 
     return {
       label,
@@ -43,7 +45,7 @@ export function getSlaBadgeInfo(
   const hoursRemaining = Math.max(1, Math.round(diffMs / (3600 * 1000)));
   if (hoursRemaining <= 24) {
     return {
-      label: `Due in ${hoursRemaining}h`,
+      label: t('Due in {hours}h', { hours: hoursRemaining }),
       isOverdue: false,
       isApproaching: true,
       className: 'bg-status-due-bg text-status-due font-medium',
@@ -52,7 +54,7 @@ export function getSlaBadgeInfo(
 
   const daysRemaining = Math.round(hoursRemaining / 24);
   return {
-    label: `Due in ${daysRemaining}d (${hoursRemaining}h)`,
+    label: t('Due in {days}d ({hours}h)', { days: daysRemaining, hours: hoursRemaining }),
     isOverdue: false,
     isApproaching: false,
     className: 'bg-status-progress-bg text-status-progress font-medium',

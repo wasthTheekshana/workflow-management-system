@@ -192,6 +192,29 @@ describe('POST /files/callback', () => {
     expect(after).toHaveLength(before.length + 1);
   });
 
+  it.each([
+    ['is no longer an administrator', { is_admin: false }],
+    ['has been deactivated', { is_active: false }],
+  ])('does not change a template for somebody who %s', async (_what, change) => {
+    const versions = () => db('template_file_versions').where({ tenant_id: TENANT_ID, template_file_id: templateFileId });
+    const before = await versions();
+    await db('users').where({ id: ADMIN_ID }).update(change);
+    const callbackToken = signCallbackToken({
+      resourceType: 'template-files',
+      resourceId: templateFileId,
+      tenantId: TENANT_ID,
+      actorUserId: ADMIN_ID,
+    });
+    const response = await request(app)
+      .post(`/files/callback/template-files/${templateFileId}?callbackToken=${callbackToken}`)
+      .set('Authorization', `Bearer ${signOnlyOfficeJwt({ status: 2, url: fixtureUrl })}`)
+      .send({ status: 2, url: fixtureUrl });
+    await db('users').where({ id: ADMIN_ID }).update({ is_admin: true, is_active: true });
+
+    expect(response.status).toBe(403);
+    expect(await versions()).toHaveLength(before.length);
+  });
+
   it('creates a new instance version on a valid save callback', async () => {
     const relayToken = signOnlyOfficeJwt({ key: 'k', status: 2, url: fixtureUrl });
     const callbackToken = signCallbackToken({

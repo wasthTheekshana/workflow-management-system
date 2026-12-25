@@ -1,6 +1,6 @@
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
-const { assertUuid } = require('../utils/validation');
+const { assertUuid, parseTimeZone } = require('../utils/validation');
 const { listVisibleUsers } = require('./visibilityService');
 const { notifyUser } = require('./notificationService');
 
@@ -12,16 +12,6 @@ function parseDate(value, field) {
     throw new AppError(400, `${field} must be a date and time`);
   }
   return date;
-}
-
-// Companies have no time zone setting yet, so whoever sets the leave says
-// which zone its dates are in.
-function parseTimeZone(value = 'UTC') {
-  try {
-    return new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone;
-  } catch {
-    throw new AppError(400, 'Unknown time zone');
-  }
 }
 
 // Leave that is over, or was ended early, no longer stands in the way.
@@ -72,7 +62,7 @@ async function listOwnCovers(tenantId, userId) {
   return { mine, covering };
 }
 
-async function createCover(tenantId, actor, { userId, delegateId, startsAt, endsAt, timeZone }) {
+async function createCover(tenantId, actor, { userId, delegateId, startsAt, endsAt, timeZone = 'UTC' }) {
   assertUuid(userId, 'userId');
   assertUuid(delegateId, 'delegateId');
   const start = parseDate(startsAt, 'startsAt');

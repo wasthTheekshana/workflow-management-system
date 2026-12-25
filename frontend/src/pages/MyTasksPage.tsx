@@ -1,9 +1,12 @@
 import { Link } from 'react-router-dom';
 import { useQuery } from '@tanstack/react-query';
 import { getMyTasks, TaskListItem } from '../api/instances';
+import { useWorkingHours } from '../api/workingHours';
+import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
 
 function TaskCard({ task }: { task: TaskListItem }) {
+  const { data: workingHours } = useWorkingHours();
   const sla = getSlaBadgeInfo(task.stage_due_at, task.is_overdue, task.status);
 
   return (
@@ -47,7 +50,7 @@ function TaskCard({ task }: { task: TaskListItem }) {
         </div>
         {task.currentStage?.sla_hours && (
           <span className="text-xs text-gray-400">
-            SLA target: {task.currentStage.sla_hours}h
+            SLA target: {formatLimit(task.currentStage.sla_hours, workingHours)}
           </span>
         )}
       </div>

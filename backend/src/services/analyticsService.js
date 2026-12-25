@@ -1,4 +1,7 @@
 const db = require('../config/db');
+const { getCalendar } = require('./workingHoursService');
+
+const HOUR = 3600 * 1000;
 
 /**
  * Calculates operational bottleneck and cycle time analytics for a given tenant.
@@ -95,6 +98,9 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
   }
 
   const now = new Date();
+  // Time spent at a stage is compared with its limit, so both count the same
+  // hours. The cycle times of whole documents stay in ordinary hours.
+  const calendar = await getCalendar(tenantId);
 
   // --- Calculate Overall KPIs ---
   const totalInstances = instances.length;
@@ -148,11 +154,11 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
     for (let idx = 0; idx < actions.length; idx++) {
       const act = actions[idx];
       const stageKey = `${act.workflow_template_id}_${act.from_stage_order}`;
-      const actTime = new Date(act.created_at).getTime();
+      const actTime = new Date(act.created_at);
 
       // If it's the first action on the instance, stage 1 began at instance.created_at
-      const startTime = lastTimestamp || new Date(act.instance_created_at).getTime();
-      const durationHours = Math.max(0, (actTime - startTime) / (1000 * 60 * 60));
+      const startTime = lastTimestamp || new Date(act.instance_created_at);
+      const durationHours = calendar.between(startTime, actTime) / HOUR;
 
       if (!stageDurationsMap.has(stageKey)) {
         stageDurationsMap.set(stageKey, []);
@@ -183,10 +189,9 @@ async function getWorkflowAnalytics(tenantId, options = {}) {
     const activeStageOverdueCount = activeOverdueAtStage.length;
 
     // Average active wait time for instances currently waiting
-    const activeWaitDurations = activeAtStage.map((i) => {
-      const entry = i.stage_entered_at ? new Date(i.stage_entered_at).getTime() : new Date(i.created_at).getTime();
-      return Math.max(0, (now.getTime() - entry) / (1000 * 60 * 60));
-    });
+    const activeWaitDurations = activeAtStage.map(
+      (i) => calendar.between(new Date(i.stage_entered_at || i.created_at), now) / HOUR,
+    );
     const avgActiveWaitHours =
       activeWaitDurations.length > 0
         ? Math.round((activeWaitDurations.reduce((a, b) => a + b, 0) / activeWaitDurations.length) * 10) / 10

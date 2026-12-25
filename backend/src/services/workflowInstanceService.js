@@ -6,17 +6,13 @@ const { saveUploadedFile } = require('./fileStorageService');
 const { notifyStage, notifyUser, notifyAssignee } = require('./notificationService');
 const { listIdentities, findActingIdentity, findEditorIdentity } = require('./actingIdentityService');
 const { listVisibleUsers, listVisibleGroups } = require('./visibilityService');
+const { enterStage } = require('./workingHoursService');
 const { saveOpenEdits, forgetSessions } = require('./editSessionService');
 
 const ADHOC_ASSIGNEE_TYPES = ['user', 'group'];
 const ADHOC_DEFAULT_ALLOWED_ACTIONS = ['forward', 'send_back', 'reject'];
 const OWN_DOCUMENT_CONTENT_FORMATS = ['docx', 'richtext'];
 const OWN_DOCUMENT_MAX_UPLOAD_BYTES = 10 * 1024 * 1024;
-
-function calculateStageDueAt(stage, enteredAt = new Date()) {
-  if (!stage || !stage.sla_hours) return null;
-  return new Date(enteredAt.getTime() + stage.sla_hours * 3600 * 1000);
-}
 
 async function createAdhocWorkflowTemplate(trx, tenantId, userId, isAdmin, documentType, stages) {
   if (!Array.isArray(stages) || stages.length === 0) {
@@ -330,9 +326,6 @@ async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages) 
       throw new AppError(400, 'The linked workflow template has no stages configured yet');
     }
 
-    const now = new Date();
-    const stageDueAt = calculateStageDueAt(stage, now);
-
     const [insertedInstance] = await trx('workflow_instances')
       .insert({
         tenant_id: tenantId,
@@ -342,8 +335,7 @@ async function startInstance(tenantId, userId, isAdmin, documentTypeId, stages) 
         current_stage_order: 1,
         status: 'in_progress',
         created_by: userId,
-        stage_entered_at: now,
-        stage_due_at: stageDueAt,
+        ...(await enterStage(tenantId, stage, trx)),
       })
       .returning('*');
 
@@ -418,9 +410,6 @@ async function startInstanceFromOwnDocument(tenantId, userId, isAdmin, { name, c
       throw new AppError(400, 'The ad-hoc workflow template has no stages configured yet');
     }
 
-    const now = new Date();
-    const stageDueAt = calculateStageDueAt(stage, now);
-
     const [insertedInstance] = await trx('workflow_instances')
       .insert({
         tenant_id: tenantId,
@@ -430,8 +419,7 @@ async function startInstanceFromOwnDocument(tenantId, userId, isAdmin, { name, c
         current_stage_order: 1,
         status: 'in_progress',
         created_by: userId,
-        stage_entered_at: now,
-        stage_due_at: stageDueAt,
+        ...(await enterStage(tenantId, stage, trx)),
       })
       .returning('*');
 
@@ -718,13 +706,11 @@ async function advanceInstance(trx, { instance, documentType }, actorId, comment
     })
     .first();
 
-  const now = new Date();
   const updates = nextStage
     ? {
         current_stage_order: nextStage.stage_order,
         claimed_by: null,
-        stage_entered_at: now,
-        stage_due_at: calculateStageDueAt(nextStage, now),
+        ...(await enterStage(tenantId, nextStage, trx)),
       }
     : { status: 'completed', stage_due_at: null };
 
@@ -917,14 +903,12 @@ async function sendBackInstance(tenantId, userId, instanceId, comment, targetSta
       .where('stage_order', '>=', resolvedTargetStageOrder)
       .del();
 
-    const now = new Date();
     const [updated] = await trx('workflow_instances')
       .where({ tenant_id: tenantId, id: instanceId })
       .update({
         current_stage_order: resolvedTargetStageOrder,
         claimed_by: null,
-        stage_entered_at: now,
-        stage_due_at: calculateStageDueAt(targetStage, now),
+        ...(await enterStage(tenantId, targetStage, trx)),
       })
       .returning('*');
 
@@ -1030,7 +1014,6 @@ async function resubmitInstance(tenantId, userId, instanceId) {
     const stage1 = await trx('workflow_stages')
       .where({ tenant_id: tenantId, workflow_template_id: workflowTemplateId, stage_order: 1 })
       .first();
-    const now = new Date();
 
     const [newInstance] = await trx('workflow_instances')
       .insert({
@@ -1041,8 +1024,7 @@ async function resubmitInstance(tenantId, userId, instanceId) {
         current_stage_order: 1,
         status: 'in_progress',
         created_by: userId,
-        stage_entered_at: now,
-        stage_due_at: calculateStageDueAt(stage1, now),
+        ...(await enterStage(tenantId, stage1, trx)),
       })
       .returning('*');
 

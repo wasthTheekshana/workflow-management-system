@@ -28,6 +28,8 @@ import {
   listAttachments,
   uploadAttachment,
 } from '../api/attachments';
+import { useWorkingHours } from '../api/workingHours';
+import { formatLimit } from '../utils/workingHours';
 import { getSlaBadgeInfo } from '../utils/sla';
 import { DocumentPanel } from '../components/DocumentPanel';
 import { DocumentDiffViewer } from '../components/DocumentDiffViewer';
@@ -54,6 +56,7 @@ export function InstanceDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { decoded } = useAuth();
   const queryClient = useQueryClient();
+  const { data: workingHours } = useWorkingHours();
   const [comment, setComment] = useState('');
   const [commentBody, setCommentBody] = useState('');
   const [error, setError] = useState<string | null>(null);
@@ -363,7 +366,7 @@ export function InstanceDetailPage() {
               <span className="font-semibold text-indigo-950">Stage SLA Tracking</span>
               {currentStage?.sla_hours && (
                 <span className="rounded bg-indigo-100 px-1.5 py-0.5 font-medium text-indigo-800">
-                  Target: {currentStage.sla_hours}h
+                  Target: {formatLimit(currentStage.sla_hours, workingHours)}
                 </span>
               )}
             </div>

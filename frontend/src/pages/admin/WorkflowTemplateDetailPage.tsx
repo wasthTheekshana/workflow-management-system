@@ -10,6 +10,8 @@ import {
 import { listUsers } from '../../api/users';
 import { listRoles } from '../../api/roles';
 import { listGroups } from '../../api/groups';
+import { useWorkingHours } from '../../api/workingHours';
+import { describeInWorkingDays, formatLimit } from '../../utils/workingHours';
 import { ApiError } from '../../api/client';
 
 const ALL_ACTIONS = ['forward', 'send_back', 'reject'] as const;
@@ -17,6 +19,7 @@ const ALL_ACTIONS = ['forward', 'send_back', 'reject'] as const;
 export function WorkflowTemplateDetailPage() {
   const { id } = useParams<{ id: string }>();
   const queryClient = useQueryClient();
+  const { data: workingHours } = useWorkingHours();
 
   const { data: workflowTemplate, isLoading } = useQuery({
     queryKey: ['workflowTemplate', id],
@@ -187,7 +190,7 @@ export function WorkflowTemplateDetailPage() {
               )}
               {stage.sla_hours ? (
                 <span className="ml-2 inline-flex items-center rounded-full bg-indigo-50 px-2 py-0.5 text-xs font-semibold text-indigo-700 border border-indigo-200">
-                  SLA: {stage.sla_hours}h, then tell {escalationLabel(stage)}
+                  SLA: {formatLimit(stage.sla_hours, workingHours)}, then tell {escalationLabel(stage)}
                 </span>
               ) : (
                 <span className="ml-2 inline-flex items-center rounded-full bg-gray-50 px-2 py-0.5 text-xs text-gray-400 border border-gray-200">
@@ -343,7 +346,10 @@ export function WorkflowTemplateDetailPage() {
           />
           <span className="text-xs text-gray-500">
             Expected turnaround time for this stage before it is marked overdue. Whoever has to act is reminded when a quarter
-            of the time is left, at most a day before.
+            of the time is left, at most 24 hours of it.
+            {workingHours?.enabled
+              ? ` Only working hours count${slaHours ? `, so this is ${describeInWorkingDays(slaHours, workingHours.days)}` : ''}.`
+              : ' Nights and weekends count too, unless you turn on Working Hours.'}
           </span>
         </label>
 

@@ -18,4 +18,14 @@ function assertRequiredString(value, fieldName) {
   }
 }
 
-module.exports = { isUuid, assertUuid, assertRequiredString };
+// Returns the zone under its usual name, such as Asia/Colombo.
+function parseTimeZone(value) {
+  try {
+    if (typeof value !== 'string') throw new RangeError();
+    return new Intl.DateTimeFormat('en', { timeZone: value }).resolvedOptions().timeZone;
+  } catch {
+    throw new AppError(400, 'Unknown time zone');
+  }
+}
+
+module.exports = { isUuid, assertUuid, assertRequiredString, parseTimeZone };

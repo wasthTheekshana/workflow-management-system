@@ -8,6 +8,7 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 15 | Working-hours deadlines | ✅ Done | 2026-12-25 |
 | 14 | Reminders and escalation for late documents | ✅ Done | 2026-12-24 |
 | 13 | Documents written in the system open with their text | ✅ Done | 2026-12-24 |
 | 12 | Leave cover (out of office) | ✅ Done | 2026-12-24 |
@@ -23,7 +24,26 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Items 1 to 11 are on branch `fix/core-workflow-fixes`, items 12 and 13 on `feat/leave-delegation`, item 14 on `feat/reminders-escalation`. Nothing is deployed yet.
+Items 1 to 14 are merged into `main`. Item 15 is on branch `feat/working-hours-deadlines`. Nothing is deployed yet.
+
+---
+
+## Build 5: Working-hours deadlines (2026-12-25)
+
+### 15. Working-hours deadlines ✅
+- **Before:** a time limit counted every hour. A document sent on Friday afternoon with 24 hours was late on Saturday.
+- **Now:** each company can set its working days, the hours of each day, its holidays and its time zone on the new **Working Hours** page (administrators only). Deadlines then skip nights, days off and holidays.
+- **It is off until an administrator turns it on.** Until then nothing changes.
+- **Limits mean something else once it is on:** 24 hours becomes 3 days of 8 hours. The page says so, and the workflow form shows how many working days a limit is.
+- **Running documents follow every change,** so a holiday announced late still counts. The page says how many documents got a new deadline.
+- **Reminders** are timed in working hours too, and give the date and time the document is due. Nobody is told twice about a document that was late and still is.
+- **Analytics** compares the time spent at a stage in working hours when this is on. The cycle time of whole documents stays in ordinary hours.
+- **Limits:** one schedule for the whole company; lunch breaks count as working time; a shift cannot continue past midnight; holidays are typed in by hand.
+- **Where:** `workingTime.js`, `workingHoursService.js`, `WorkingHoursPage.tsx`, migration `030`.
+
+### Before deploying
+- Migration `030` runs automatically when the API container starts.
+- After turning it on, check the time limits in your workflows.
 
 ---
 
@@ -38,7 +58,6 @@ Items 1 to 11 are on branch `fix/core-workflow-fixes`, items 12 and 13 on `feat/
 - **Each notice is sent once** per deadline, in the app and by email. A new stage has a new deadline.
 - **Also fixed:** very long document or stage names no longer break starting or forwarding a document.
 - **It needs a time limit:** stages without "SLA Target in Hours" send nothing.
-- **Limit:** hours are counted day and night, weekends included.
 - **Where:** `deadlineService.js`, `deadlineWorker.js` (checks every minute), `notificationService.js`, migration `029`.
 
 ### Before deploying
@@ -168,7 +187,6 @@ Items 1 to 11 are on branch `fix/core-workflow-fixes`, items 12 and 13 on `feat/
 
 | Development | Status |
 |---|---|
-| Working-hours deadlines (no nights, weekends or holidays) | ⏳ Planned |
 | Mobile-friendly redesign (spec: `docs/superpowers/specs/2026-10-06-ui-redesign-design.md`) | ⏳ Planned |
 | Request forms with custom fields | ⏳ Planned |
 | Conditional routing (for example, by amount) | ⏳ Planned |

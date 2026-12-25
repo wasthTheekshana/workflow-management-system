@@ -1,6 +1,8 @@
 import { useState, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getWorkflowAnalytics } from '../../api/analytics';
+import { useWorkingHours } from '../../api/workingHours';
+import { formatLimit } from '../../utils/workingHours';
 import { listWorkflowTemplates } from '../../api/workflowTemplates';
 
 function formatHours(hours: number): string {
@@ -16,6 +18,9 @@ function formatHours(hours: number): string {
 }
 
 export function AnalyticsPage() {
+  const { data: workingHours } = useWorkingHours();
+  // A working day is shorter than 24 hours, so these are not turned into days.
+  const formatStageTime = (hours: number) => (workingHours?.enabled && hours >= 1 ? `${hours}h` : formatHours(hours));
   const [selectedTemplateId, setSelectedTemplateId] = useState<string>('');
   const [statusFilter, setStatusFilter] = useState<'all' | 'bottleneck' | 'at_risk' | 'healthy'>('all');
 
@@ -193,6 +198,9 @@ export function AnalyticsPage() {
           </div>
         </div>
 
+        {workingHours?.enabled && (
+          <p className="mb-2 text-xs text-gray-500">Times at a stage count working hours only.</p>
+        )}
         {filteredStages.length === 0 ? (
           <p className="py-6 text-center text-sm text-gray-400">No stages match the selected filter.</p>
         ) : (
@@ -273,13 +281,13 @@ export function AnalyticsPage() {
                       </td>
 
                       <td className="px-3 py-3 text-gray-700">
-                        {stage.activeQueueCount > 0 ? formatHours(stage.avgActiveWaitHours) : '—'}
+                        {stage.activeQueueCount > 0 ? formatStageTime(stage.avgActiveWaitHours) : '—'}
                       </td>
 
                       <td className="px-3 py-3 text-gray-700">
                         {stage.completedTransitionsCount > 0 ? (
                           <span>
-                            {formatHours(stage.avgTurnaroundHours)}{' '}
+                            {formatStageTime(stage.avgTurnaroundHours)}{' '}
                             <span className="text-[10px] text-gray-400">({stage.completedTransitionsCount} items)</span>
                           </span>
                         ) : (
@@ -289,7 +297,7 @@ export function AnalyticsPage() {
 
                       <td className="px-3 py-3 text-gray-700">
                         {stage.slaHours ? (
-                          <span className="font-medium text-indigo-700">{stage.slaHours}h</span>
+                          <span className="font-medium text-indigo-700">{formatLimit(stage.slaHours, workingHours)}</span>
                         ) : (
                           <span className="text-gray-400">Not set</span>
                         )}

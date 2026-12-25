@@ -8,6 +8,7 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 26 | Changing a password needs the current one | ✅ Done | 2026-12-25 |
 | 25 | Sinhala and Tamil | ✅ Done | 2026-12-25 |
 | 24 | Electronic signatures | ✅ Done | 2026-12-25 |
 | 23 | Approval certificate (PDF) | ✅ Done | 2026-12-25 |
@@ -34,7 +35,16 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Items 1 to 18 are merged into `main`. Newer items are on a branch and not merged yet. Nothing is deployed yet.
+Items 1 to 25 are merged into `main`. Item 26 is not merged yet. Nothing is deployed yet.
+
+---
+
+## Build 13: Safer password change (2026-12-25)
+
+### 26. Changing a password needs the current one ✅
+- **Before:** the Profile page set a new password without asking for the old one. Somebody at a colleague's open screen could change the password, and then sign approvals as that colleague.
+- **Now:** the current password is asked first. Wrong tries here and wrong tries while signing count together: after 10, the person has to wait 15 minutes.
+- **Where:** `password.js`, `passwordLimit.js`, `userService.js`, `ProfilePage.tsx`.
 
 ---
 

@@ -1,6 +1,7 @@
 const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
+const { assertPassword } = require('../utils/password');
 const { isLanguage } = require('../i18n');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
 const { releaseWorkOfDeactivatedUser } = require('./workflowInstanceService');
@@ -69,7 +70,7 @@ async function getOwnProfile(tenantId, userId) {
   return { email: user.email, fullName: user.full_name, language: user.language };
 }
 
-async function updateOwnProfile(tenantId, userId, { fullName, newPassword, language }) {
+async function updateOwnProfile(tenantId, userId, { fullName, newPassword, currentPassword, language }) {
   if (fullName === undefined && newPassword === undefined && language === undefined) {
     throw new AppError(400, 'fullName, newPassword or language is required');
   }
@@ -90,6 +91,10 @@ async function updateOwnProfile(tenantId, userId, { fullName, newPassword, langu
     if (typeof newPassword !== 'string' || newPassword.length < MIN_PASSWORD_LENGTH) {
       throw new AppError(400, 'The password must have at least {limit} characters', { limit: MIN_PASSWORD_LENGTH });
     }
+    // The password also signs approvals, so an open screen must not be enough
+    // to replace it.
+    const own = await db('users').where({ tenant_id: tenantId, id: userId }).first('password_hash');
+    await assertPassword(currentPassword, own.password_hash);
     updates.password_hash = await bcrypt.hash(newPassword, 10);
     // Invalidate any outstanding, unused password reset tokens for this user
     await db('password_reset_tokens').where({ tenant_id: tenantId, user_id: userId, used_at: null }).del();

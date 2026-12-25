@@ -12,6 +12,7 @@ export function ProfilePage() {
   const [nameError, setNameError] = useState<string | null>(null);
   const [isSavingName, setIsSavingName] = useState(false);
 
+  const [currentPassword, setCurrentPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [passwordMessage, setPasswordMessage] = useState<string | null>(null);
@@ -50,8 +51,9 @@ export function ProfilePage() {
     }
     setIsSavingPassword(true);
     try {
-      await updateProfile({ newPassword });
+      await updateProfile({ newPassword, currentPassword });
       setPasswordMessage(t('Password updated.'));
+      setCurrentPassword('');
       setNewPassword('');
       setConfirmPassword('');
     } catch (err) {
@@ -86,6 +88,9 @@ export function ProfilePage() {
               <div role="status" className="mb-4 rounded-control bg-status-approved-bg px-3 py-2 text-status-approved">{passwordMessage}</div>
             )}
             {passwordError && <div className="mb-4"><InlineError>{passwordError}</InlineError></div>}
+            <Field label={t('Current password')}>
+              <Input type="password" required autoComplete="current-password" value={currentPassword} onChange={(e) => setCurrentPassword(e.target.value)} />
+            </Field>
             <Field label={t('New password')}>
               <Input type="password" required minLength={8} autoComplete="new-password" value={newPassword} onChange={(e) => setNewPassword(e.target.value)} />
             </Field>

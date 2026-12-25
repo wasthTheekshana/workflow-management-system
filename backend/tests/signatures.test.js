@@ -69,6 +69,10 @@ describe('signing an approval', () => {
       await act(id, 'forward', guesser, { signature: signature({ password: `guess ${i}` }) }).expect(400);
     }
     await act(id, 'forward', guesser, { signature: signature() }).expect(429);
+    // Nor can the guessing go on where the password is changed.
+    const change = (body) => request(app).patch('/users/me').set(guesser.auth).send(body);
+    await change({ newPassword: 'BrandNewPassword2', currentPassword: PASSWORD }).expect(429);
+    await change({ fullName: 'Still Allowed' }).expect(200);
     // Others are not affected.
     const other = await start([by(first, { require_signature: true })]);
     await act(other.id, 'forward', first, { signature: signature() }).expect(200);

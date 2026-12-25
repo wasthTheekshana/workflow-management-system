@@ -54,7 +54,7 @@ export function getProfile(): Promise<OwnProfile> {
   return apiFetch('/users/me');
 }
 
-export function updateProfile(input: { fullName?: string; newPassword?: string; language?: Language }): Promise<unknown> {
+export function updateProfile(input: { fullName?: string; newPassword?: string; currentPassword?: string; language?: Language }): Promise<unknown> {
   return apiFetch('/users/me', {
     method: 'PATCH',
     body: JSON.stringify(input),

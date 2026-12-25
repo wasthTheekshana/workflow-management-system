@@ -1,7 +1,7 @@
 const crypto = require('crypto');
-const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
+const { assertPassword } = require('../utils/password');
 const { parseSignatureImage, toDataUrl } = require('../utils/signatureImage');
 const { readStoredFile } = require('./fileStorageService');
 
@@ -30,12 +30,7 @@ async function removeOwnSignature(tenantId, userId) {
 async function prepareSignature(tenantId, userId, input, origin) {
   if (!input) return null;
   const user = await db('users').where({ tenant_id: tenantId, id: userId }).first('email', 'full_name', 'password_hash');
-  const isRight = typeof input.password === 'string' && (await bcrypt.compare(input.password, user.password_hash));
-  if (!isRight) {
-    const refusal = new AppError(400, 'The password is not correct');
-    refusal.isWrongPassword = true;
-    throw refusal;
-  }
+  await assertPassword(input.password, user.password_hash);
 
   let image;
   if (input.image !== undefined && input.image !== null) {

@@ -107,6 +107,25 @@ describe('the document server', () => {
     expect(remaining(other)).toBe(limitOf(other) - 1);
   });
 
+  it('keeps its allowance when someone who can open the document replays its links', async () => {
+    const link = `/files/signed-download?token=${signDownloadToken('x/shared-template.docx')}`;
+    const log = jest.spyOn(console, 'error').mockImplementation(() => {});
+    const saved = remaining(await save(callbackToken({ resourceId: 'replayed' })));
+    const fetched = remaining(await visit(link));
+
+    const documentServer = office;
+    office = '198.51.100.99';
+    for (let i = 0; i < 5; i += 1) {
+      // eslint-disable-next-line no-await-in-loop
+      await Promise.all([save(callbackToken({ resourceId: 'replayed' })), visit(link)]);
+    }
+    office = documentServer;
+
+    expect(remaining(await save(callbackToken({ resourceId: 'replayed' })))).toBe(saved - 1);
+    expect(remaining(await visit(link))).toBe(fetched - 1);
+    log.mockRestore();
+  });
+
   it('gives forged links no allowance of their own', async () => {
     await useUpTheAddress();
     expect((await visit(`/files/signed-download?token=${jwt.sign({ purpose: 'file-download', filePath: 'a' }, 'x'.repeat(40))}`)).status).toBe(429);

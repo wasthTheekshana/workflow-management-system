@@ -17,14 +17,18 @@ function signedInUser(req) {
 }
 
 // The document server fetches and saves everybody's documents from one
-// address, with links this app signed.
+// address, with links this app signed. People who can open a document hold its
+// links too, so the address is part of the count: replaying a link from
+// somewhere else must not use up what the document server needs.
 function signedLink(req) {
-  if (req.path === '/files/signed-download') return `file:${verifyDownloadToken(req.query.token).filePath}`;
+  if (req.path === '/files/signed-download') {
+    return `file:${req.ip}:${verifyDownloadToken(req.query.token).filePath}`;
+  }
   if (req.path.startsWith('/files/callback/')) {
     const { purpose, resourceId } = jwt.verify(req.query.callbackToken, validateEnv().onlyoffice.jwtSecret, {
       algorithms: ['HS256'],
     });
-    return purpose === 'onlyoffice-callback' ? `save:${resourceId}` : null;
+    return purpose === 'onlyoffice-callback' ? `save:${req.ip}:${resourceId}` : null;
   }
   return null;
 }

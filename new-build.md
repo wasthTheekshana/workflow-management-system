@@ -8,6 +8,7 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 31 | Login and "Forgot password" no longer show which emails have an account | ✅ Done | 2027-01-01 |
 | 30 | Mobile app plan: DOK server first, other servers later | ✅ Documents done, draft for review | 2027-01-01 |
 | 29 | Complete document set for the product and the mobile app | ✅ Done, replaced by version 0.2 | 2026-12-26 |
 | 28 | Automatic checks on GitHub | ✅ Done | 2026-12-25 |
@@ -39,7 +40,17 @@ Every new development on the Workflow Management System is recorded here, newest
 | 5 | Two people acting at the same time is safe | ✅ Done | 2026-12-24 |
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
-Items 1 to 26 are merged into `main`. Newer items are on a branch and not merged yet. Nothing is deployed yet.
+Items 1 to 30 are merged into `main`. Newer items are on a branch and not merged yet. Nothing is deployed yet.
+
+---
+
+## Build 17: Login safety (2027-01-01)
+
+### 31. Login and "Forgot password" no longer show which emails have an account ✅
+- **Before:** an unknown email got its answer much faster than a wrong password (9 ms against 250 ms in the test). A password sent as a number gave a server error, but only for an email with an account. "Forgot password" answered about 13 ms later for an email with an account. All three told a stranger which emails exist.
+- **Now:** both cases do the same work and get the same answer. A password that is not text is refused before the email is looked up. "Forgot password" answers at once and does its work afterwards.
+- **Tested:** all 675 backend tests pass. Login measured after the fix: 103 ms for a known email, 98 ms for an unknown one.
+- **Where:** `backend/src/utils/password.js`, `authService.js`, `routes/auth.js`. Tests in `auth.test.js` and `passwordReset.test.js`.
 
 ---
 

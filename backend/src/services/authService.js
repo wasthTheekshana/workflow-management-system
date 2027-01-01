@@ -1,8 +1,8 @@
-const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const db = require('../config/db');
 const { signToken } = require('../utils/jwt');
 const AppError = require('../utils/AppError');
+const { hashPassword, passwordMatches } = require('../utils/password');
 const { translator } = require('../i18n');
 const { transporter, MAIL_FROM } = require('../config/mailer');
 const { validateEnv } = require('../config/env');
@@ -13,12 +13,7 @@ const RESET_TOKEN_TTL_MS = 60 * 60 * 1000;
 async function login(email, password) {
   const user = await db('users').where({ email }).first();
 
-  if (!user) {
-    throw new AppError(401, 'Invalid email or password');
-  }
-
-  const passwordMatches = await bcrypt.compare(password, user.password_hash);
-  if (!passwordMatches) {
+  if (!(await passwordMatches(password, user?.password_hash))) {
     throw new AppError(401, 'Invalid email or password');
   }
 
@@ -63,11 +58,7 @@ async function requestPasswordReset(email, sendMail = transporter.sendMail.bind(
 
   const t = translator(user.language);
 
-  // Fire the email send without awaiting it: awaiting a real SMTP round-trip
-  // here would make the response time (and thus this endpoint) observably
-  // different between "email exists" and "email doesn't exist", defeating
-  // the enumeration-safety goal of always responding immediately with the
-  // same generic message.
+  // Not awaited: a slow mail server must not hold up the caller.
   sendMail({
     from: MAIL_FROM,
     to: email,
@@ -93,7 +84,7 @@ async function resetPassword(rawToken, newPassword) {
     throw new AppError(400, 'This reset link is invalid or has expired');
   }
 
-  const passwordHash = await bcrypt.hash(newPassword, 10);
+  const passwordHash = await hashPassword(newPassword);
 
   await db.transaction(async (trx) => {
     await trx('users').where({ tenant_id: tokenRow.tenant_id, id: tokenRow.user_id }).update({ password_hash: passwordHash });

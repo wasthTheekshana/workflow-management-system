@@ -54,9 +54,32 @@ describe('password reset', () => {
     expect(response.status).toBe(200);
     expect(response.body.message).toMatch(/if that email is registered/i);
 
-    const rows = await db('password_reset_tokens').where({ tenant_id: TENANT_ID, user_id: USER_ID });
+    const rows = await waitForTokens();
     expect(rows).toHaveLength(1);
     expect(rows[0].used_at).toBeNull();
+  });
+
+  // The time of the answer must not tell which emails have an account.
+  it('POST /auth/forgot-password answers a real email before the link is stored', async () => {
+    const blocker = await db.transaction();
+    let response;
+    try {
+      await blocker.raw('LOCK TABLE password_reset_tokens IN ACCESS EXCLUSIVE MODE');
+      response = await Promise.race([
+        request(app).post('/auth/forgot-password').send({ email: 'pwreset@example.com' }).then((answer) => answer),
+        new Promise((resolve) => { setTimeout(() => resolve('still waiting'), 3000); }),
+      ]);
+    } finally {
+      await blocker.rollback();
+    }
+
+    expect(response.status).toBe(200);
+    expect(await waitForTokens()).toHaveLength(1);
+  });
+
+  it('POST /auth/forgot-password answers 400 to an email that is not text', async () => {
+    const response = await request(app).post('/auth/forgot-password').send({ email: { $ne: null } });
+    expect(response.status).toBe(400);
   });
 
   it('POST /auth/forgot-password returns the identical 200 response for an unknown email, with no token created', async () => {
@@ -157,6 +180,16 @@ describe('password reset', () => {
       .send({ token: 'c'.repeat(64), newPassword: 'BrandNewPassword1' });
     expect(response.status).toBe(400);
   });
+
+  // The link is stored after the answer.
+  async function waitForTokens() {
+    for (let tries = 0; tries < 100; tries += 1) {
+      const rows = await db('password_reset_tokens').where({ tenant_id: TENANT_ID, user_id: USER_ID });
+      if (rows.length > 0) return rows;
+      await new Promise((resolve) => { setTimeout(resolve, 50); });
+    }
+    return [];
+  }
 
   async function hashAndFindToken(rawToken) {
     return db('password_reset_tokens').where({ token_hash: hashToken(rawToken) }).first();

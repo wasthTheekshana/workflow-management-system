@@ -1,7 +1,6 @@
-const bcrypt = require('bcryptjs');
 const db = require('../config/db');
 const AppError = require('../utils/AppError');
-const { assertPassword } = require('../utils/password');
+const { assertPassword, hashPassword } = require('../utils/password');
 const { isLanguage } = require('../i18n');
 const { assertUuid, assertRequiredString } = require('../utils/validation');
 const { releaseWorkOfDeactivatedUser } = require('./workflowInstanceService');
@@ -23,7 +22,7 @@ async function createUser(tenantId, { email, password, fullName, isAdmin }) {
     throw new AppError(400, 'The password must have at least {limit} characters', { limit: MIN_PASSWORD_LENGTH });
   }
 
-  const passwordHash = await bcrypt.hash(password, 10);
+  const passwordHash = await hashPassword(password);
 
   try {
     const [user] = await db('users')
@@ -95,7 +94,7 @@ async function updateOwnProfile(tenantId, userId, { fullName, newPassword, curre
     // to replace it.
     const own = await db('users').where({ tenant_id: tenantId, id: userId }).first('password_hash');
     await assertPassword(currentPassword, own.password_hash);
-    updates.password_hash = await bcrypt.hash(newPassword, 10);
+    updates.password_hash = await hashPassword(newPassword);
     // Invalidate any outstanding, unused password reset tokens for this user
     await db('password_reset_tokens').where({ tenant_id: tenantId, user_id: userId, used_at: null }).del();
   }

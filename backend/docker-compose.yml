@@ -45,10 +45,17 @@ services:
     profiles: ["minio"]
     image: minio/minio:latest
     restart: unless-stopped
-    command: server /data --console-address ":9001"
+    # The password is checked here and not with ":?" below, because compose reads
+    # every service, so the rest could not start without a minio password.
+    entrypoint:
+      - /bin/sh
+      - -c
+      - |
+        [ -n "$$MINIO_ROOT_PASSWORD" ] || { echo "S3_SECRET_ACCESS_KEY must be set to use minio" >&2; exit 1; }
+        exec minio server /data --console-address ":9001"
     environment:
       MINIO_ROOT_USER: ${S3_ACCESS_KEY_ID:-minioadmin}
-      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:?S3_SECRET_ACCESS_KEY must be set to use minio}
+      MINIO_ROOT_PASSWORD: ${S3_SECRET_ACCESS_KEY:-}
     ports:
       - "127.0.0.1:9001:9001"
     volumes:

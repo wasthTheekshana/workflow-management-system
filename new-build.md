@@ -8,6 +8,8 @@ Every new development on the Workflow Management System is recorded here, newest
 
 | # | Development | Status | Date |
 |---|---|---|---|
+| 30 | Mobile app plan: DOK server first, other servers later | ✅ Documents done, draft for review | 2027-01-01 |
+| 29 | Complete document set for the product and the mobile app | ✅ Done, replaced by version 0.2 | 2026-12-26 |
 | 28 | Automatic checks on GitHub | ✅ Done | 2026-12-25 |
 | 27 | Package security updates | ✅ Done | 2026-12-25 |
 | 26 | Changing a password needs the current one | ✅ Done | 2026-12-25 |
@@ -38,6 +40,29 @@ Every new development on the Workflow Management System is recorded here, newest
 | 6 | Admins can manage roles and deactivate users | ✅ Done | 2026-12-24 |
 
 Items 1 to 26 are merged into `main`. Newer items are on a branch and not merged yet. Nothing is deployed yet.
+
+---
+
+## Build 16: Mobile app plan (2027-01-01)
+
+### 30. DOK server first, other servers later ✅
+- **Before:** the documents said WMS runs only on the DOK server, and never at a customer.
+- **Now:** the first release still runs on the DOK server. The Flutter app can connect to other servers from its first version. A customer's own server is a paid option later (phase 5), built after a first order.
+- **New in the documents:** decision D-16, requirements FR-MOB-14 and 15, story US-52, test AT-27, risk RISK-10, and the decision records ADR-0013 and ADR-0014. Word and Markdown, version 0.2 (draft).
+- **Tested:** the document check found 0 problems, the API file is valid, and the database SQL runs. Not tested: the relay for phone notices, because it does not exist yet.
+- **No application code was changed.**
+- **Where:** `docs/Workflow-Management-System-Documents-v0.2.zip`. It replaces version 0.1.
+
+---
+
+## Build 15: Document set (2026-12-26)
+
+### 29. Complete document set for the product and the mobile app ✅
+- **Now:** version 0.1 (draft) of the Scope, BRD, SRS, requirements, user stories, architecture, HLD, LLD, database design, API file, and the development and deployment guides. Word and Markdown.
+- **Covers:** what is built today and what is new (mobile app, second login step, company login, setup of companies, administration log). New parts are marked "New".
+- **Tested:** the database SQL, the backup and restore commands and the main rules, with made-up data. Not tested: load, phones and the real server.
+- **No application code was changed.**
+- **Where:** `docs/Workflow-Management-System-Documents-v0.1.zip`.
 
 ---
 
@@ -346,8 +371,22 @@ Items 1 to 26 are merged into `main`. Newer items are on a branch and not merged
 
 ## Known issues found, not fixed yet ⚠️
 
-None.
+| Issue | Effect | Where |
+|---|---|---|
+| The guide gives the database folder to user 999, but `postgres:16-alpine` uses 70 | The folder has the wrong owner on a new server | `deploy/DEPLOY.md`, line 27 |
+| The guide says to switch on versioning in R2 | R2 does not offer it; a copy to a second bucket is needed | `deploy/DEPLOY.md`, line 63 |
 
 ## Planned next ⏳
 
-Nothing is agreed yet. Ideas: approve from email, files as answers in a form, single sign-on and two-step login, a setup page for a new company, a history of what administrators change, and an API with webhooks.
+**Mobile app ⏳ Planned, building not started.** One Flutter app for Android and iPhone. Decided on 2027-01-01: the first release runs on the DOK server. The app can also connect to other servers from its first version. A customer's own server is a paid option later.
+
+| Phase | Work | Status |
+|---|---|---|
+| 0 | Put today's version on the live server, with a backup outside it | ⏳ |
+| 1 | Safe long login, two-step login, company check in the database, PDF view, files and photos as answers in a form | ⏳ |
+| 2 | App for approvers | ⏳ |
+| 3 | App for everyone: send requests with photos, drafts, leave cover | ⏳ |
+| 4 | Setup page for a new company, limits, logo, company login | ⏳ |
+| 5 | Package for a customer's own server, only after a first order | ⏳ |
+
+Other ideas, not agreed: approve from email, and an API with webhooks.

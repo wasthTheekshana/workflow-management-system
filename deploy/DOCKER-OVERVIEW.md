@@ -11,7 +11,7 @@ Nginx/Certbot: the shared ones in `~/dok-stack` (this stack has none)
 | `deploy/docker-compose.yml` | Production stack for the shared server (db, api, web, onlyoffice) |
 | `deploy/nginx-workflow.conf` | Nginx server blocks to paste into `~/dok-stack/nginx/nginx.conf` |
 | `deploy/DEPLOY.md` | Step-by-step deploy notes |
-| `backend/Dockerfile` | API image (Node 20 Alpine, runs as user `node`) |
+| `backend/Dockerfile` | API image (Node 24 Alpine, runs as user `node`) |
 | `backend/docker-compose.yml` | LOCAL development stack only (not for the server) |
 | `frontend/Dockerfile` | Two-stage build: Vite build, then nginx serves static files |
 | `frontend/nginx.conf` | Static files only, `try_files ... /index.html`, no `proxy_pass` |
@@ -49,13 +49,13 @@ Server rules already followed:
 ## 3. Dockerfiles
 
 ### backend/Dockerfile
-- `FROM node:20-alpine`
-- `npm install --omit=dev`
+- `FROM node:24-alpine`
+- `npm ci --omit=dev`
 - `USER node` (non-root), `EXPOSE 3000`
 - Default CMD runs migrate + seed + server (compose overrides it with the same command)
 
 ### frontend/Dockerfile
-- Stage 1: `node:20-alpine`, `npm ci`, `npm run build`
+- Stage 1: `node:24-alpine`, `npm ci`, `npm run build`
 - Build args baked in at build time: `VITE_API_BASE_URL`, `VITE_ONLYOFFICE_DOCUMENT_SERVER_URL`
 - Stage 2: `nginx:alpine`, copies `dist` and `nginx.conf`
 - Changing the domain later means rebuilding `web`

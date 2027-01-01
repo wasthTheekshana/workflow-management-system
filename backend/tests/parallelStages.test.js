@@ -172,6 +172,7 @@ describe('Parallel Stage Execution (AND / OR Consensus / Split & Join)', () => {
     await db('groups').whereIn('tenant_id', [TENANT_A, TENANT_B]).del();
     await db('users').whereIn('tenant_id', [TENANT_A, TENANT_B]).del();
     await db('tenants').whereIn('id', [TENANT_A, TENANT_B]).del();
+    await db.destroy();
   });
 
   describe('AND Consensus (Require All Approvals)', () => {

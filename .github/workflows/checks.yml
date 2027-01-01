@@ -1,0 +1,104 @@
+# Runs for every pull request and every change of main.
+# On Mondays it also looks for packages with known security problems.
+name: Checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+  schedule:
+    - cron: '0 3 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend tests (${{ matrix.part }} of 3)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: workflow
+          POSTGRES_PASSWORD: test-only
+          POSTGRES_DB: workflow_test
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U workflow"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
+    # Made up for these tests. No real server uses them.
+    env:
+      DB_HOST: 127.0.0.1
+      DB_PORT: 5432
+      DB_USER: workflow
+      DB_PASSWORD: test-only
+      DB_NAME: workflow
+      DB_NAME_TEST: workflow_test
+      JWT_SECRET: only-for-the-automatic-tests-on-github
+      ONLYOFFICE_JWT_SECRET: only-for-the-automatic-tests-on-github
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci
+      - run: npm test -- --shard=${{ matrix.part }}/3
+
+  frontend:
+    name: Website build and translations
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      VITE_API_BASE_URL: http://localhost:3000
+      VITE_ONLYOFFICE_DOCUMENT_SERVER_URL: http://localhost:8082
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run check:translations
+      - run: npm run build
+
+  # Not for pull requests: a warning published today must not block work that
+  # has nothing to do with it.
+  packages:
+    name: Package security (${{ matrix.folder }})
+    if: github.event_name == 'schedule' || github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    strategy:
+      fail-fast: false
+      matrix:
+        folder: [backend, frontend]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+      - run: npm audit --audit-level=high
+        working-directory: ${{ matrix.folder }}
